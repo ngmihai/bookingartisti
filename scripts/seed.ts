@@ -13,6 +13,7 @@ const performers = [
     slug: "demo-orbita",
     displayName: "Orbita Demo",
     baseCity: "Cluj-Napoca",
+    whatsappPhone: "+40700000011",
     genre: "jazz",
     bioRo: "Muzică pentru serile lungi.",
     bioEn: "Music for long evenings.",
@@ -23,6 +24,7 @@ const performers = [
     slug: "demo-ecou",
     displayName: "Ecou Demo",
     baseCity: "Iași",
+    whatsappPhone: "+40700000012",
     genre: "folk",
     bioRo: "Cântece pentru curți și săli mici.",
     bioEn: "Songs for courtyards and small halls.",
@@ -46,10 +48,14 @@ void databaseTask("Seed", async (db) => {
       }).onConflictDoNothing();
       await tx.insert(artists).values({
         id: performer.id, userId: performer.userId, slug: performer.slug,
-        displayName: performer.displayName, baseCity: performer.baseCity, createdBy: adminId, isPublic: true,
+        displayName: performer.displayName, baseCity: performer.baseCity,
+        whatsappPhone: performer.whatsappPhone, createdBy: adminId, isPublic: true,
       }).onConflictDoUpdate({
         target: artists.id,
-        set: { displayName: performer.displayName, baseCity: performer.baseCity, isPublic: true },
+        set: {
+          displayName: performer.displayName, baseCity: performer.baseCity,
+          whatsappPhone: performer.whatsappPhone, isPublic: true,
+        },
       });
       await tx.insert(artistSettings).values({ artistId: performer.id }).onConflictDoNothing();
       for (const [locale, bio] of [["ro", performer.bioRo], ["en", performer.bioEn]] as const) {

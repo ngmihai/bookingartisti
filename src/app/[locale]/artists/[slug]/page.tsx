@@ -7,6 +7,7 @@ import { ArtistAvatar } from "@/components/artist-photo";
 import { AvailabilityCalendar } from "@/components/availability-calendar";
 import { getPathname, Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
+import { listEventTypes } from "@/server/booking/queries";
 import { loadPublicMonth, loadPublicProfile } from "@/server/catalogue";
 import { publicOrigin } from "@/server/config";
 import { getDb } from "@/server/db";
@@ -47,7 +48,10 @@ export default async function ArtistPage({ params, searchParams }: PageProps<"/[
     if (ahead < 0 || ahead > 12) notFound();
     month = parsed;
   }
-  const calendar = await loadPublicMonth(getDb(), slug, month.toString());
+  const [calendar, eventTypes] = await Promise.all([
+    loadPublicMonth(getDb(), slug, month.toString()),
+    listEventTypes(getDb(), locale),
+  ]);
   if (!calendar) notFound();
   const t = await getTranslations("Catalogue");
   const links = await getTranslations("Portal");
@@ -102,6 +106,8 @@ export default async function ArtistPage({ params, searchParams }: PageProps<"/[
           minMinutes={calendar.minGigMinutes}
           previousMonth={previousMonth}
           nextMonth={nextMonth}
+          eventTypes={eventTypes}
+          turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? ""}
         />
       </div>
     </>

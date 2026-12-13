@@ -19,6 +19,9 @@ export const photoTypes = ["image/jpeg", "image/webp", "image/png"];
 export const profileSchema = z.object({
   displayName,
   baseCity: z.string().trim().max(120).default(""),
+  whatsappPhone: z.string().trim().max(32)
+    .refine((value) => value === "" || /^[+0-9()\s.-]{8,32}$/.test(value))
+    .default(""),
   bioRo: bio,
   bioEn: bio,
   altText: z.string().trim().max(250).default(""),

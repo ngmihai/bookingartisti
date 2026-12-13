@@ -2,8 +2,9 @@
 
 import { Temporal } from "@js-temporal/polyfill";
 import { useLocale, useTranslations } from "next-intl";
-import { useRef, useState } from "react";
-import { Link } from "@/i18n/navigation";
+import { useRef, useState, useTransition } from "react";
+import { submitInquiryAction } from "@/app/booking-actions";
+import { Link, useRouter } from "@/i18n/navigation";
 import { isNextLocalDay, slotChoices } from "@/server/booking/choices";
 import type { DateStatus, Interval } from "@/server/booking/intervals";
 
@@ -20,6 +21,12 @@ export type SelectedInterval = {
   end: number;
 };
 
+export type EventTypeOption = {
+  id: string;
+  key: string;
+  label: string;
+};
+
 const zone = "Europe/Bucharest";
 const weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 const statuses = ["available", "partial", "pending", "unavailable"] as const;
@@ -34,7 +41,7 @@ function Chevron({ direction }: { direction: "left" | "right" }) {
 }
 
 export function AvailabilityCalendar({
-  slug, month, today, days, stepMinutes, minMinutes, previousMonth, nextMonth,
+  slug, month, today, days, stepMinutes, minMinutes, previousMonth, nextMonth, eventTypes, turnstileSiteKey,
 }: {
   slug: string;
   month: string;
@@ -44,12 +51,18 @@ export function AvailabilityCalendar({
   minMinutes: number;
   previousMonth: string | null;
   nextMonth: string | null;
+  eventTypes: readonly EventTypeOption[];
+  turnstileSiteKey?: string;
 }) {
   const t = useTranslations("Catalogue");
-  const locale = useLocale();
+  const tb = useTranslations("Booking");
+  const locale = useLocale() as "ro" | "en";
+  const router = useRouter();
   const [active, setActive] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, { start: number; end: number }>>({});
   const [selected, setSelected] = useState<Record<string, SelectedInterval>>({});
+  const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [submitting, startSubmit] = useTransition();
   const details = useRef<HTMLDivElement>(null);
   const step = stepMinutes * 60_000;
   const minimum = minMinutes * 60_000;
@@ -97,6 +110,42 @@ export function AvailabilityCalendar({
       if (!window.matchMedia("(max-width: 1023px)").matches) return;
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       details.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
+    });
+  }
+
+  function handleInquirySubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setErrorKey(null);
+    const form = new FormData(event.currentTarget);
+    const payload = {
+      artistSlug: slug,
+      slots: selectedEntries.map(([, slot]) => slot),
+      clientName: String(form.get("clientName") ?? ""),
+      clientEmail: String(form.get("clientEmail") ?? ""),
+      clientPhone: String(form.get("clientPhone") ?? ""),
+      eventTypeId: String(form.get("eventTypeId") ?? ""),
+      locationCity: String(form.get("locationCity") ?? ""),
+      locationVenue: String(form.get("locationVenue") ?? ""),
+      message: String(form.get("message") ?? ""),
+      locale,
+      turnstileToken: String(form.get("cf-turnstile-response") ?? "") || undefined,
+    };
+
+    startSubmit(async () => {
+      const result = await submitInquiryAction(payload);
+      if (result.ok) {
+        router.push({ pathname: "/booking/[token]", params: { token: result.shareToken } });
+        return;
+      }
+      const map: Record<string, string> = {
+        slot_taken: "slotTaken",
+        too_many_holds: "tooManyHolds",
+        bot_check_failed: "botCheckFailed",
+        invalid_input: "invalidInput",
+        invalid_slot: "invalidInput",
+        invalid_event_type: "invalidInput",
+      };
+      setErrorKey(map[result.code] ?? "failed");
     });
   }
 
@@ -223,6 +272,7 @@ export function AvailabilityCalendar({
                       </div>
                       <p className="mt-2 text-sm text-muted">{t("duration", { duration: duration(end - start) })}</p>
                       <button type="button" className="primary mt-3 w-full" disabled={unchanged} onClick={() => {
+                        setErrorKey(null);
                         setSelected((current) => ({ ...current, [draft.key]: { eventDate: open.date, start, end } }));
                       }}>
                         {unchanged ? t("added") : saved ? t("update") : t("add")}
@@ -235,15 +285,15 @@ export function AvailabilityCalendar({
             )}
           </div>
 
-          <div className="panel" role="status" aria-label={t("selection")}>
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="text-lg font-bold tracking-tight">{t("selection")}</h3>
-              {selectedEntries.length > 0 && (
-                <span className="count-badge">{t("selectionCount", { count: selectedEntries.length })}</span>
-              )}
-            </div>
-            {selectedEntries.length === 0 ? <p className="mt-2 text-sm text-muted">{t("none")}</p> : (
-              <>
+          <div className="panel">
+            <div role="status" aria-label={t("selection")}>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-lg font-bold tracking-tight">{t("selection")}</h3>
+                {selectedEntries.length > 0 && (
+                  <span className="count-badge">{t("selectionCount", { count: selectedEntries.length })}</span>
+                )}
+              </div>
+              {selectedEntries.length === 0 ? <p className="mt-2 text-sm text-muted">{t("none")}</p> : (
                 <ul className="mt-2 divide-y divide-rule">
                   {selectedEntries.map(([key, interval]) => {
                     const label = longDay.format(atNoon(interval.eventDate));
@@ -266,8 +316,52 @@ export function AvailabilityCalendar({
                     );
                   })}
                 </ul>
-                <p className="mt-3 border-t border-rule pt-3 text-xs text-muted">{t("nextStep")}</p>
-              </>
+              )}
+            </div>
+
+            {selectedEntries.length > 0 && (
+              <form className="mt-4 grid gap-3.5 border-t border-rule pt-4" onSubmit={handleInquirySubmit}>
+                <div>
+                  <h4 className="font-bold tracking-tight">{tb("formTitle")}</h4>
+                  <p className="mt-1 text-xs text-muted">{tb("formHint")}</p>
+                </div>
+                <fieldset disabled={submitting} className="grid gap-3">
+                  <label className="field">{tb("name")}
+                    <input name="clientName" required minLength={2} maxLength={120} autoComplete="name" />
+                  </label>
+                  <label className="field">{tb("email")}
+                    <input type="email" name="clientEmail" required maxLength={254} autoComplete="email" />
+                  </label>
+                  <label className="field">{tb("phone")}
+                    <input type="tel" name="clientPhone" required minLength={7} maxLength={32} autoComplete="tel" />
+                  </label>
+                  <label className="field">{tb("eventType")}
+                    <select name="eventTypeId" required defaultValue={eventTypes[0]?.id ?? ""}>
+                      {eventTypes.map((type) => (
+                        <option key={type.id} value={type.id}>{type.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">{tb("city")}
+                    <input name="locationCity" required minLength={2} maxLength={120} />
+                  </label>
+                  <label className="field">{tb("venue")}
+                    <input name="locationVenue" maxLength={200} />
+                  </label>
+                  <label className="field">{tb("message")}
+                    <textarea name="message" rows={2} maxLength={2000} />
+                  </label>
+                  {turnstileSiteKey && (
+                    <div className="cf-turnstile" data-sitekey={turnstileSiteKey} />
+                  )}
+                  {errorKey && (
+                    <p role="alert" className="text-sm font-semibold text-accent">{tb(errorKey as "failed")}</p>
+                  )}
+                  <button type="submit" className="primary mt-1 w-full" disabled={submitting}>
+                    {submitting ? tb("submitting") : tb("submit")}
+                  </button>
+                </fieldset>
+              </form>
             )}
           </div>
         </div>

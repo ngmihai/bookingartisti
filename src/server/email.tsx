@@ -1,12 +1,13 @@
 import { render } from "@react-email/render";
 import { createTranslator, type Locale } from "next-intl";
-import { Resend } from "resend";
 import en from "../../messages/en.json";
 import ro from "../../messages/ro.json";
 import { getPathname } from "../i18n/navigation";
-import { appOrigin, isLoopback, localDemo } from "./config";
+import { appOrigin } from "./config";
+import { deliverEmail } from "./mail-transport";
 
 export const linkMinutes = 15;
+export { deliverEmail, type EmailAttachment } from "./mail-transport";
 
 export async function deliverLink(email: string, token: string, locale: Locale, invite: boolean) {
   const t = createTranslator({ locale, messages: locale === "en" ? en : ro, namespace: "Mail" });
@@ -27,20 +28,5 @@ export async function deliverLink(email: string, token: string, locale: Locale, 
       </body>
     </html>,
   );
-
-  const from = process.env.EMAIL_FROM;
-  if (!from) throw new Error("Email sender not configured.");
-  if (localDemo()) {
-    const inbox = new URL("/api/v1/send", process.env.MAILPIT_URL);
-    if (!isLoopback(inbox)) throw new Error("Local inbox required.");
-    const result = await fetch(inbox, {
-      method: "POST", headers: { "Content-Type": "application/json" }, redirect: "error",
-      body: JSON.stringify({ From: { Email: from }, To: [{ Email: email }], Subject: subject, HTML: html, Text: text }),
-    });
-    if (!result.ok) throw new Error("Local delivery failed.");
-    return;
-  }
-
-  const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({ from, to: email, subject, html, text });
-  if (error) throw new Error("Delivery failed.");
+  await deliverEmail({ to: email, subject, html, text });
 }

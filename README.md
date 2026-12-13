@@ -1,8 +1,11 @@
 # BookingArtisti.com
 
-M4: a public artist listing and calendar on the availability engine, with
-invite-only accounts, admin publishing and private drafts on Next.js, TypeScript, Tailwind,
-next-intl and Drizzle/Postgres.
+M5: booking core (inquiries with GiST exclusion-constraint slots, prefilled
+`wa.me` links, artist confirm/decline from dashboard or one-time email review
+links, avans holds, configurable contract form with AES-256-GCM sensitive
+fields, light-mode PDF generation, private signed downloads, read-only share
+links, manual avans confirmation via `markAvansPaid()`) on Next.js, TypeScript,
+Tailwind, next-intl and Drizzle/Postgres.
 See [the plan](docs/PLAN.md) and [agent instructions](AGENTS.md).
 
 ## Local setup

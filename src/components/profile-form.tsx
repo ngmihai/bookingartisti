@@ -124,6 +124,11 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
                 <input name="baseCity" defaultValue={profile.baseCity ?? ""} maxLength={120} />
               </label>
             </div>
+            <label className="field">{t("whatsappPhone")}
+              <input type="tel" name="whatsappPhone" defaultValue={profile.whatsappPhone ?? ""}
+                maxLength={32} aria-describedby="whatsapp-hint" />
+            </label>
+            <p id="whatsapp-hint" className="-mt-3 text-sm text-muted">{t("whatsappHint")}</p>
             <label className="field">{t("bioRo")}
               <textarea lang="ro" name="bioRo" rows={4} defaultValue={profile.bioRo} maxLength={5000} />
             </label>

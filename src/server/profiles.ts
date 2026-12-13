@@ -15,8 +15,8 @@ type Writer = Pick<Database, "select" | "insert" | "update" | "delete" | "transa
 export async function loadProfile(db: Reader, actor: Actor, id: string, locale: Locale) {
   const [artist] = await db.select({
     id: artists.id, displayName: artists.displayName, slug: artists.slug, baseCity: artists.baseCity,
-    isPublic: artists.isPublic, revision: artists.profileRevision, photoId: artistMedia.id,
-    altText: artistMedia.altText, showGigCity: artistSettings.showGigCity,
+    whatsappPhone: artists.whatsappPhone, isPublic: artists.isPublic, revision: artists.profileRevision,
+    photoId: artistMedia.id, altText: artistMedia.altText, showGigCity: artistSettings.showGigCity,
   }).from(artists).leftJoin(artistMedia, and(
     eq(artists.profileImageId, artistMedia.id), eq(artists.id, artistMedia.artistId),
   )).leftJoin(artistSettings, eq(artistSettings.artistId, artists.id)).where(artistScope(actor, id));
@@ -84,7 +84,10 @@ export async function saveProfile(
       // Claim this version before writing any associated rows. A concurrent
       // save may have committed while the image was being processed.
       const [current] = await tx.update(artists).set({
-        displayName: input.displayName, baseCity: input.baseCity || null, profileRevision: revision + 1,
+        displayName: input.displayName,
+        baseCity: input.baseCity || null,
+        whatsappPhone: input.whatsappPhone || null,
+        profileRevision: revision + 1,
       }).where(and(scope, eq(artists.profileRevision, revision))).returning({ photoId: artists.profileImageId });
       if (!current) return false;
       if (key) {

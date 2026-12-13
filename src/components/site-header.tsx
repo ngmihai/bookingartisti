@@ -17,10 +17,18 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
     if (path === "/artists/[slug]" && typeof params.slug === "string") {
       return getPathname({ locale: option, href: { pathname: path, params: { slug: params.slug } } });
     }
-    if (path === "/dashboard/[id]" && typeof params.id === "string") {
+    if ((path === "/dashboard/[id]" || path === "/dashboard/bookings/[id]") && typeof params.id === "string") {
       return getPathname({ locale: option, href: { pathname: path, params: { id: params.id } } });
     }
-    if (path === "/artists/[slug]" || path === "/dashboard/[id]") return getPathname({ locale: option, href: "/" });
+    if ((path === "/booking/[token]" || path === "/contract/[token]") && typeof params.token === "string") {
+      return getPathname({ locale: option, href: { pathname: path, params: { token: params.token } } });
+    }
+    if (
+      path === "/artists/[slug]" || path === "/dashboard/[id]" || path === "/dashboard/bookings/[id]"
+      || path === "/booking/[token]" || path === "/contract/[token]"
+    ) {
+      return getPathname({ locale: option, href: "/" });
+    }
     return getPathname({ locale: option, href: path });
   };
   return (
@@ -40,7 +48,7 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
               onClick={(event) => {
                 const url = new URL(event.currentTarget.href);
                 url.search = window.location.search;
-                if (path === "/verify") url.hash = window.location.hash;
+                if (path === "/verify" || path === "/booking/action") url.hash = window.location.hash;
                 event.currentTarget.href = `${url.pathname}${url.search}${url.hash}`;
               }}
               lang={option}
