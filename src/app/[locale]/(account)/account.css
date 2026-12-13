@@ -50,6 +50,10 @@
   border-radius: .625rem;
 }
 
+.account .field select {
+  padding-right: 2.5rem;
+}
+
 .account .field input[type="file"] {
   font-size: .85rem;
   padding: .75rem;

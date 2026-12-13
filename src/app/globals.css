@@ -15,12 +15,21 @@
   --color-outline: light-dark(#a19f96, #797971);
 }
 
-:root { color-scheme: light; }
-:root.dark { color-scheme: dark; }
+:root {
+  color-scheme: light;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%231b1b19' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 7.75 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
+}
+:root.dark {
+  color-scheme: dark;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23faf9f3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 7.75 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
+}
 
 /* A blocked localStorage read can leave next-themes without a class until hydration. */
 @media (prefers-color-scheme: dark) {
-  :root:not(.light) { color-scheme: dark; }
+  :root:not(.light) {
+    color-scheme: dark;
+    --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23faf9f3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5.5 7.75 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
+  }
 }
 
 body {
@@ -386,11 +395,33 @@ a.genre[aria-current="page"], .genre:has(:checked) {
 
 .field :is(input, textarea, select) {
   min-width: 0;
-  padding: .65rem .8rem;
+  padding: .65rem .85rem;
   color: var(--color-ink);
   background: var(--color-input);
   border: 1px solid var(--color-outline);
-  border-radius: .6rem;
+  border-radius: .65rem;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.field :is(input, textarea, select):hover {
+  border-color: var(--color-ink);
+}
+
+.field :is(input, textarea, select):focus-visible {
+  outline: none;
+  border-color: var(--color-ink);
+  box-shadow: 0 0 0 1px var(--color-ink);
+}
+
+.field select {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  padding-right: 2.5rem;
+  background-image: var(--select-arrow);
+  background-repeat: no-repeat;
+  background-position: right .8rem center;
+  background-size: 1.1rem 1.1rem;
 }
 
 .slot-picker select {
