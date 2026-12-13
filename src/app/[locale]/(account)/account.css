@@ -1,9 +1,3 @@
-.account {
-  --surface: light-dark(#fffefa, #20201e);
-  --input: light-dark(#fff, #272724);
-  --outline: light-dark(#a19f96, #797971);
-}
-
 .account h1 {
   font-size: clamp(2.5rem, 5vw, 4.6rem);
   font-weight: 720;
@@ -43,59 +37,33 @@
   gap: clamp(2rem, 6vw, 6rem);
 }
 
-.panel {
-  padding: clamp(1.25rem, 2.2vw, 2rem);
-  background: var(--surface);
-  border: 1px solid var(--color-rule);
-  border-radius: 1.25rem;
-}
-
-.field {
-  min-width: 0;
-  display: grid;
+.account .field {
   gap: .5rem;
   font-size: .9rem;
-  font-weight: 650;
 }
 
-.field :is(input, textarea, select) {
+.account .field :is(input, textarea, select) {
   width: 100%;
-  min-width: 0;
   padding: .75rem .875rem;
-  color: var(--color-ink);
-  background: var(--input);
   font-size: 1rem;
   font-weight: 450;
-  border: 1px solid var(--outline);
   border-radius: .625rem;
 }
 
-.field input[type="file"] {
+.account .field input[type="file"] {
   font-size: .85rem;
   padding: .75rem;
 }
 
-.field input::file-selector-button {
+.account .field input::file-selector-button {
   cursor: pointer;
   font-weight: bold;
   margin-right: .625rem;
 }
 
-.genre {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  gap: .5rem;
+.account .genre {
   padding: .5rem .875rem;
   font-size: .875rem;
-  border: 1px solid var(--color-rule);
-  border-radius: 2rem;
-  accent-color: var(--color-ink);
-}
-
-.genre:has(:checked) {
-  border-color: var(--color-ink);
-  background: var(--color-control);
 }
 
 .primary {
@@ -114,18 +82,10 @@
 }
 
 .account button:disabled { cursor: wait; opacity: .65; }
-.text-link { cursor: pointer; font-size: .9rem; font-weight: 650; text-decoration: underline; text-underline-offset: .25rem; }
-.text-link:hover { text-decoration-color: var(--color-accent); }
 .notice { font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
-.monogram {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  border-radius: 50%;
+.account .monogram {
   width: 2.75rem;
   height: 2.75rem;
-  background: var(--color-control);
-  font-weight: 700;
 }
 
 @media (max-width: 900px) {

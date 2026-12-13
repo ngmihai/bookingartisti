@@ -27,6 +27,7 @@ export const profileSchema = z.object({
   youtube: webLink,
   spotify: webLink,
   website: webLink,
+  showGigCity: z.enum(["0", "1"]).default("1").transform((value) => value === "1"),
 });
 
 export type ProfileInput = z.infer<typeof profileSchema>;

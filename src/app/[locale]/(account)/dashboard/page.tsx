@@ -16,7 +16,7 @@ export default async function Dashboard() {
   if (actor.role === "artist") {
     const [own] = await db.select({ id: artists.id }).from(artists).where(eq(artists.userId, actor.id));
     if (!own) notFound();
-    return redirect({ locale, href: `/dashboard/${own.id}` });
+    return redirect({ locale, href: { pathname: "/dashboard/[id]", params: { id: own.id } } });
   }
   const t = await getTranslations("Portal");
   const roster = await listArtists(db, actor);
@@ -31,14 +31,17 @@ export default async function Dashboard() {
           <ul className="mt-5 border-t border-rule">
             {roster.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center justify-between gap-4 border-b border-rule py-5">
-                <Link href={`/dashboard/${item.id}`} className="group flex min-w-0 flex-1 items-center gap-3">
+                <Link href={{ pathname: "/dashboard/[id]", params: { id: item.id } }} className="group flex min-w-0 flex-1 items-center gap-3">
                   <span aria-hidden="true" className="monogram">{item.displayName.slice(0, 1)}</span>
                   <span className="min-w-0 break-words">
                     <strong className="group-hover:underline">{item.displayName}</strong>
                     <span className="block text-sm text-muted">{item.slug}</span>
                   </span>
                 </Link>
-                {item.verified ? <span className="text-sm text-muted">{t("active")}</span> : <ResendButton id={item.id} />}
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="genre">{t(item.isPublic ? "published" : "draft")}</span>
+                  {item.verified ? <span className="text-sm text-muted">{t("active")}</span> : <ResendButton id={item.id} />}
+                </div>
               </li>
             ))}
           </ul>

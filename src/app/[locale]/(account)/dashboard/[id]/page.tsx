@@ -19,7 +19,7 @@ export default async function ProfilePage({ params }: PageProps<"/[locale]/dashb
   return (
     <>
       {actor.role === "admin" && <Link className="text-link mb-5 self-start" href="/dashboard">← {t("roster")}</Link>}
-      <ProfileForm key={profile.id} profile={profile} />
+      <ProfileForm key={profile.id} profile={profile} canPublish={actor.role === "admin"} />
     </>
   );
 }

@@ -1,6 +1,6 @@
 # BookingArtisti.com — Rebuild Plan
 
-Living document v0.6, 13 Dec 2026 (Europe/Bucharest). Source: plan page v0.4.
+Living document v0.7, 13 Dec 2026 (Europe/Bucharest). Source: plan page v0.4.
 
 A from-scratch Next.js rebuild centred on one booking engine: date and hour-interval availability with per-artist day cutoffs, a WhatsApp inquiry that holds the chosen intervals until the artist confirms, a 3-day avans hold, a waiting list, a lawyer-reviewed contract with configurable fields, artist profiles, light and dark mode, and EN/RO. Payments are designed to plug in later as their own phase.
 
@@ -107,7 +107,7 @@ Key columns only. All timestamps are `timestamptz`. Money is stored as integer m
 | artist_links | id, artist_id, kind (instagram \| youtube \| spotify \| website \| other), url, sort | Optional social and media links. |
 | event_types / event_type_translations | id, key; event_type_id, locale, label | Translated labels for the kinds of events a client can pick. |
 | global_settings | day_cutoff (default 04:00), timezone (Europe/Bucharest), inquiry_hours (proposal 24), hold_hours (default 72), waitlist_claim_hours, min_gig_minutes, buffer_before_min, buffer_after_min, travel_buffer_min, slot_step_minutes, inquiry_mode (exclusive \| multi), default_locale (ro) | Single row. The bottom of the precedence chain. The configurable starting values are 60 minutes minimum, a 30-minute step and zero buffers. |
-| artist_settings | artist_id, day_cutoff (nullable), inquiry_hours (nullable), hold_hours (nullable), min_gig_minutes (nullable), buffer_before_min, buffer_after_min, travel_buffer_min, lead_time_days, max_advance_days, waitlist_enabled, inquiry_mode (nullable), ics_token_hash | Null means inherit from global_settings. travel_buffer_min is added on top of the normal buffers when a second gig on the same day is in a different city (proposal). |
+| artist_settings | artist_id, day_cutoff (nullable), inquiry_hours (nullable), hold_hours (nullable), min_gig_minutes (nullable), buffer_before_min, buffer_after_min, travel_buffer_min, lead_time_days, max_advance_days, waitlist_enabled, show_gig_city (default true), inquiry_mode (nullable), ics_token_hash | Null means inherit from global_settings. travel_buffer_min is added on top of the normal buffers when a second gig on the same day is in a different city (proposal). show_gig_city lets an artist hide the city on a partly booked day. |
 | availability_rules | artist_id, weekday, is_available, window_start, window_end, valid_from, valid_to | Weekly pattern. Window times are clock times within the event day, so 18:00–04:00 is valid. |
 | date_overrides | artist_id, event_date, kind (available \| blocked \| custom_intervals), day_cutoff (nullable), buffer_before_min (nullable), buffer_after_min (nullable), travel_buffer_min (nullable), note | Per-date exception. Unique on (artist_id, event_date). Can also override the cutoff and buffers for that day. |
 | date_override_intervals | id, date_override_id, start_at timestamptz, end_at timestamptz, location_city | The intervals the artist says are available on that specific day, as stored UTC instants. Replaces the single custom window. Empty with kind = blocked means the day is closed. |
@@ -331,7 +331,8 @@ function dateStatus(
 ```
 
 - Multiple gigs per day are now part of the flow: a partly booked day offers its remaining intervals. Those intervals are computed as free time after the existing gig plus its buffers and travel time.
-- On a partial day the client sees the city of the existing gig, never the venue, the client or the event type, and only the city, so travel feasibility is clear without exposing anyone. If several gigs exist that day, list the distinct cities. Whether the city is shown at all is an open decision.
+- On a partial day the client sees the city of the existing gig, never the venue, the client or the event type, and only the city, so travel feasibility is clear without exposing anyone. If several gigs exist that day, list the distinct cities. The city is shown unless the artist turns `show_gig_city` off.
+- **M4 approach.** Public pages list only `is_public` artists at `/artisti` and `/en/artists`. Admins can publish or unpublish an artist from the dashboard profile editor (audit-logged); artists keep editing drafts without self-publishing. The month is read live from the availability engine; a cache can wait until booking writes exist to invalidate it. The visitor can select step-aligned intervals on one or more dates across months. Sending the inquiry is M5, and the public calendar does not apply intercity travel because the visitor has not chosen an event city yet. The visible month pager covers the current Bucharest month and the next 12 months.
 - The artist can set the available intervals for one specific day in the dashboard, including buffers and travel time for that day. These per-date intervals replace the weekly window for that day.
 - Month views are read from a cached query per artist and month, invalidated on every booking change. The hold request itself never trusts the cache; it goes through the constraint.
 - Unit-test `dateStatus` heavily, including DST days, spill-over gigs and zero-length edge cases.
@@ -538,12 +539,13 @@ Status as of 13 Dec 2026 (Europe/Bucharest).
 - [ ] New in v0.2: who receives the WhatsApp inquiry, the artist or a manager, and is the email notice to the artist enough as a fallback? *(Blocks M5)*
 - [ ] New in v0.2: can one reservation cover several dates, and does it get one contract and one avans? *(Blocks M5)*
 - [ ] New in v0.2: can the artist change the interval or terms when confirming an inquiry? *(Proposal: yes)*
-- [ ] New in v0.2: show the city of the existing gig on partly booked days, and can an artist hide it? *(Proposal: city only, switchable per artist)*
+- [x] New in v0.2: show the city of the existing gig on partly booked days, and can an artist hide it? *(M4: city only, shown by default, each artist can hide it. Venue, client and event type stay private.)*
 - [ ] New in v0.2: how long are sensitive contract fields and contract PDFs kept, and who may view ID fields? *(Lawyer. Blocks Phase 1)*
 - [x] Private drafts require a display name only; flag missing bios and photo. Require alt text for uploads. Gallery deferred beyond M2. *(Mihai, M2; see section 4.)*
 
 ## 19. Changelog
 
+- **v0.7 · 13 Dec 2026** — M4: public artist listing and profiles, month calendar with status legend and `Europe/Bucharest` interval picker, gig cities, SEO metadata/sitemap, and admin-only publishing. Only published artists are visible. Sending an inquiry remains M5.
 - **v0.6 · 13 Dec 2026** — M3: clarified that only a confirmed block can make a day partial. With soft blocks alone, a day remains available if a gig still fits. Travel for a different city is applied when reading availability, not stored in blocked_range. Provisional defaults: 60-minute minimum, 30-minute step, zero buffers.
 - **v0.5 · 13 Dec 2026** — Recorded the M2 Better Auth and private draft decisions; database hosting is still open.
 - **v0.4 · 13 Dec 2026** — Added light and dark mode: defaults to the system setting, manual light / dark / system toggle remembered per user, no flash of the wrong theme on load, emails and contract PDFs stay light. Added to the stack, milestone M1 and the data model (users.theme_preference), and to the MVP scope.

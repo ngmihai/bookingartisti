@@ -11,7 +11,14 @@ import { auth, getActor, sendAccessLink } from "@/server/auth";
 import { createArtist } from "@/server/artists";
 import { getDb } from "@/server/db";
 import { artists, users } from "@/server/db/schema";
-import { saveProfile } from "@/server/profiles";
+import { saveProfile, setArtistVisibility } from "@/server/profiles";
+
+function revalidateArtistViews() {
+  revalidatePath("/[locale]/dashboard", "layout");
+  revalidatePath("/[locale]/artists", "page");
+  revalidatePath("/[locale]/artists/[slug]", "page");
+  revalidatePath("/sitemap.xml");
+}
 
 export async function requestLink(form: FormData) {
   const email = emailSchema.safeParse(form.get("email"));
@@ -93,7 +100,20 @@ export async function updateProfile(id: string, revision: number, form: FormData
   try {
     const file = photo instanceof File && photo.name ? photo : undefined;
     const result = await saveProfile(getDb(), actor, id, revision, input.data, file);
-    if (result === "saved") revalidatePath("/[locale]/dashboard", "layout");
+    if (result === "saved") revalidateArtistViews();
+    return result;
+  } catch {
+    return "failed";
+  }
+}
+
+export async function toggleArtistVisibility(id: string, revision: number, isPublic: boolean) {
+  const actor = await getActor();
+  if (actor?.role !== "admin" || !z.uuid().safeParse(id).success) return "forbidden";
+  if (!z.int32().nonnegative().safeParse(revision).success || typeof isPublic !== "boolean") return "invalid";
+  try {
+    const result = await setArtistVisibility(getDb(), actor, id, revision, isPublic);
+    if (result === "saved") revalidateArtistViews();
     return result;
   } catch {
     return "failed";

@@ -1,23 +1,21 @@
 "use client";
 
-import Image, { type ImageLoaderProps } from "next/image";
+import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { updateProfile } from "@/app/account-actions";
+import { toggleArtistVisibility, updateProfile } from "@/app/account-actions";
 import { linkKinds, maxPhotoBytes, photoTypes, profileSchema } from "@/artist-schema";
+import { photoLoader } from "@/components/artist-photo";
+import { Link } from "@/i18n/navigation";
 import type { ArtistProfile } from "@/server/profiles";
 
-// The authenticated image handler must receive the browser's cookies.
-function photoLoader({ src, width }: ImageLoaderProps) {
-  return `${src}?w=${width <= 128 ? 128 : width <= 256 ? 256 : 512}`;
-}
-
-export function ProfileForm({ profile }: { profile: ArtistProfile }) {
+export function ProfileForm({ profile, canPublish = false }: { profile: ArtistProfile; canPublish?: boolean }) {
   const t = useTranslations("Portal");
   const [result, setResult] = useState<Awaited<ReturnType<typeof updateProfile>>>();
   const [pending, start] = useTransition();
   const [preview, setPreview] = useState<string>();
   const [dirty, setDirty] = useState(false);
+  const [isPublic, setIsPublic] = useState(profile.isPublic);
   // Keep the revision paired with the editable fields, even on a server refresh.
   const revision = useRef(profile.revision);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -85,13 +83,34 @@ export function ProfileForm({ profile }: { profile: ArtistProfile }) {
           <label className="field">{t("altText")}
             <input name="altText" required={Boolean(photoUrl)} maxLength={250} defaultValue={profile.altText ?? ""} />
           </label>
-          <div className="grid gap-2 border-t border-rule pt-5">
-            <h3 className="font-bold">{t("draft")}</h3>
+          <div className="grid gap-3 border-t border-rule pt-5">
+            <h3 className="font-bold">{t(isPublic ? "published" : "draft")}</h3>
             <ul className="list-inside list-disc text-sm text-muted marker:text-accent">
               {!profile.photoId && <li>{t("missingPhoto")}</li>}
               {!profile.bioRo && <li>{t("missingRo")}</li>}
               {!profile.bioEn && <li>{t("missingEn")}</li>}
             </ul>
+            {canPublish && (
+              <button type="button" className="month-link w-fit" disabled={pending} onClick={() => {
+                setResult(undefined);
+                start(async () => {
+                  const next = !isPublic;
+                  const status = await toggleArtistVisibility(profile.id, revision.current, next).catch(() => "failed" as const);
+                  if (status === "saved") {
+                    revision.current += 1;
+                    setIsPublic(next);
+                  }
+                  setResult(status);
+                });
+              }}>
+                {t(isPublic ? "unpublish" : "publish")}
+              </button>
+            )}
+            {isPublic && (
+              <Link className="text-link w-fit" href={{ pathname: "/artists/[slug]", params: { slug: profile.slug } }}>
+                {t("viewPublicProfile")} <span aria-hidden="true">↗</span>
+              </Link>
+            )}
           </div>
         </div>
         <div className="grid min-w-0 gap-7">
@@ -123,6 +142,11 @@ export function ProfileForm({ profile }: { profile: ArtistProfile }) {
               ))}
             </div>
           </fieldset>
+          <label className="genre w-fit">
+            <input type="hidden" name="showGigCity" value="0" />
+            <input type="checkbox" name="showGigCity" value="1" defaultChecked={profile.showGigCity} />
+            {t("showGigCity")}
+          </label>
           <section>
             <h2>{t("links")}</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">

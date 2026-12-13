@@ -1,7 +1,8 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { getPathname, usePathname } from "@/i18n/navigation";
+import { useParams } from "next/navigation";
+import { getPathname, Link, usePathname } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { SoundMark } from "./record";
 import { ThemeSwitcher } from "./theme-switcher";
@@ -9,8 +10,19 @@ import { ThemeSwitcher } from "./theme-switcher";
 export function SiteHeader({ signedIn }: { signedIn: boolean }) {
   const locale = useLocale();
   const path = usePathname();
+  const params = useParams();
   const language = useTranslations("Language");
   const t = useTranslations("Home");
+  const localized = (option: "ro" | "en") => {
+    if (path === "/artists/[slug]" && typeof params.slug === "string") {
+      return getPathname({ locale: option, href: { pathname: path, params: { slug: params.slug } } });
+    }
+    if (path === "/dashboard/[id]" && typeof params.id === "string") {
+      return getPathname({ locale: option, href: { pathname: path, params: { id: params.id } } });
+    }
+    if (path === "/artists/[slug]" || path === "/dashboard/[id]") return getPathname({ locale: option, href: "/" });
+    return getPathname({ locale: option, href: path });
+  };
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-4 py-6 sm:py-9">
       <a href={getPathname({ locale, href: "/" })}
@@ -19,13 +31,17 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
         {t("brand")}
       </a>
       <div className="flex items-center gap-3 sm:gap-6">
+        <Link href="/artists" className="py-3 text-sm font-bold">{t("browse")}</Link>
         <nav aria-label={language("label")} className="flex items-center gap-3 text-sm font-bold sm:gap-4">
           {routing.locales.map((option) => (
             <a
               key={option}
-              href={getPathname({ locale: option, href: path })}
+              href={localized(option)}
               onClick={(event) => {
-                if (path === "/verify") event.currentTarget.hash = window.location.hash;
+                const url = new URL(event.currentTarget.href);
+                url.search = window.location.search;
+                if (path === "/verify") url.hash = window.location.hash;
+                event.currentTarget.href = `${url.pathname}${url.search}${url.hash}`;
               }}
               lang={option}
               hrefLang={option}

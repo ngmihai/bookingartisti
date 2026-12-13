@@ -1,0 +1,116 @@
+import { and, asc, eq, inArray } from "drizzle-orm";
+import type { Locale } from "next-intl";
+import { z } from "zod";
+import { loadMonthAvailability, monthSchema } from "./booking/load-availability";
+import { readPhoto } from "./photo";
+import type { Database } from "./db";
+import {
+  artistGenres, artistLinks, artistMedia, artists, artistTranslations, genres, genreTranslations,
+} from "./db/schema";
+
+type Reader = Pick<Database, "select">;
+
+function preferred<T extends { locale: string }>(rows: readonly T[], locale: Locale) {
+  return rows.find((row) => row.locale === locale) ?? rows.find((row) => row.locale === "ro") ?? rows[0];
+}
+
+function pickText<T extends { locale: string }>(
+  rows: readonly T[], locale: Locale, read: (row: T) => string | null,
+) {
+  const match = preferred(rows.filter((row) => Boolean(read(row))), locale) as T | undefined;
+  return match ? (read(match) ?? "") : "";
+}
+
+function buildGenres(
+  rows: readonly { key: string; locale: string; label: string }[], locale: Locale,
+) {
+  const keys = [...new Set(rows.map((row) => row.key))];
+  return keys.map((key) => ({
+    key,
+    label: preferred(rows.filter((row) => row.key === key), locale).label,
+  }));
+}
+
+export async function listPublicArtists(db: Reader, locale: Locale, genreKey?: string) {
+  const rows = await db.select({
+    id: artists.id, slug: artists.slug, displayName: artists.displayName, baseCity: artists.baseCity,
+    photoId: artists.profileImageId, altText: artistMedia.altText,
+  }).from(artists).leftJoin(artistMedia, and(
+    eq(artists.profileImageId, artistMedia.id), eq(artistMedia.artistId, artists.id),
+  )).where(eq(artists.isPublic, true)).orderBy(asc(artists.displayName));
+  if (!rows.length) return [];
+
+  const ids = rows.map((row) => row.id);
+  const [translations, tags] = await Promise.all([
+    db.select({
+      artistId: artistTranslations.artistId, locale: artistTranslations.locale,
+      bio: artistTranslations.bio, tagline: artistTranslations.tagline,
+    }).from(artistTranslations).where(inArray(artistTranslations.artistId, ids)),
+    db.select({
+      artistId: artistGenres.artistId, key: genres.key, locale: genreTranslations.locale, label: genreTranslations.label,
+    }).from(artistGenres).innerJoin(genres, eq(genres.id, artistGenres.genreId))
+      .innerJoin(genreTranslations, eq(genreTranslations.genreId, genres.id))
+      .where(inArray(artistGenres.artistId, ids)).orderBy(asc(genreTranslations.label)),
+  ]);
+
+  return rows.flatMap((artist) => {
+    const artistTags = buildGenres(tags.filter((tag) => tag.artistId === artist.id), locale);
+    if (genreKey && !artistTags.some((tag) => tag.key === genreKey)) return [];
+    const artistText = translations.filter((item) => item.artistId === artist.id);
+    const bio = pickText(artistText, locale, (row) => row.bio);
+    const tagline = pickText(artistText, locale, (row) => row.tagline);
+    return [{ ...artist, bio, tagline, genres: artistTags }];
+  });
+}
+
+export async function loadPublicProfile(db: Reader, slug: string, locale: Locale) {
+  const [artist] = await db.select({
+    id: artists.id, slug: artists.slug, displayName: artists.displayName, baseCity: artists.baseCity,
+    photoId: artists.profileImageId, altText: artistMedia.altText,
+  }).from(artists).leftJoin(artistMedia, and(
+    eq(artists.profileImageId, artistMedia.id), eq(artistMedia.artistId, artists.id),
+  )).where(and(eq(artists.slug, slug), eq(artists.isPublic, true)));
+  if (!artist) return null;
+
+  const [translations, tags, links] = await Promise.all([
+    db.select({
+      locale: artistTranslations.locale, bio: artistTranslations.bio, tagline: artistTranslations.tagline,
+      seoTitle: artistTranslations.seoTitle, seoDescription: artistTranslations.seoDescription,
+    }).from(artistTranslations).where(eq(artistTranslations.artistId, artist.id)),
+    db.select({
+      key: genres.key, locale: genreTranslations.locale, label: genreTranslations.label,
+    }).from(artistGenres).innerJoin(genres, eq(genres.id, artistGenres.genreId))
+      .innerJoin(genreTranslations, eq(genreTranslations.genreId, genres.id))
+      .where(eq(artistGenres.artistId, artist.id)).orderBy(asc(genreTranslations.label)),
+    db.select({
+      id: artistLinks.id, kind: artistLinks.kind, url: artistLinks.url,
+    }).from(artistLinks).where(eq(artistLinks.artistId, artist.id)).orderBy(asc(artistLinks.sort)),
+  ]);
+
+  return {
+    ...artist,
+    bio: pickText(translations, locale, (row) => row.bio),
+    tagline: pickText(translations, locale, (row) => row.tagline),
+    seoTitle: pickText(translations, locale, (row) => row.seoTitle),
+    seoDescription: pickText(translations, locale, (row) => row.seoDescription),
+    genres: buildGenres(tags, locale),
+    links: links.filter((link) => /^https?:\/\//i.test(link.url)),
+  };
+}
+
+export async function loadPublicPhoto(db: Reader, photoId: string) {
+  if (!z.uuid().safeParse(photoId).success) return null;
+  const [photo] = await db.select({ key: artistMedia.storageKey }).from(artistMedia)
+    .innerJoin(artists, and(
+      eq(artists.id, artistMedia.artistId), eq(artists.profileImageId, artistMedia.id), eq(artists.isPublic, true),
+    )).where(eq(artistMedia.id, photoId));
+  return photo?.key ? readPhoto(photo.key) : null;
+}
+
+export async function loadPublicMonth(db: Reader, slug: string, month: string, now = Date.now()) {
+  if (!monthSchema.safeParse(month).success) return null;
+  const [artist] = await db.select({ id: artists.id }).from(artists)
+    .where(and(eq(artists.slug, slug), eq(artists.isPublic, true)));
+  if (!artist) return null;
+  return loadMonthAvailability(db, artist.id, month, { now });
+}

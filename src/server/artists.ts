@@ -13,7 +13,7 @@ export async function listArtists(db: Database, actor: Actor) {
   if (actor.role !== "admin") return [];
   return db.select({
     id: artists.id, displayName: artists.displayName, slug: artists.slug,
-    verified: users.emailVerified,
+    isPublic: artists.isPublic, verified: users.emailVerified,
   }).from(artists).innerJoin(users, eq(users.id, artists.userId)).orderBy(asc(artists.displayName));
 }
 

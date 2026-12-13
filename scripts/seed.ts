@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import {
-  artists, artistSettings, availabilityRules, bookings, bookingSlots, holds, users,
+  artistGenres, artists, artistSettings, artistTranslations, availabilityRules, bookings, bookingSlots,
+  genres, holds, users,
 } from "../src/server/db/schema";
 import { databaseTask } from "./database-task";
 
@@ -11,12 +12,20 @@ const performers = [
     userId: "00000000-0000-4000-8000-000000000002",
     slug: "demo-orbita",
     displayName: "Orbita Demo",
+    baseCity: "Cluj-Napoca",
+    genre: "jazz",
+    bioRo: "Muzică pentru serile lungi.",
+    bioEn: "Music for long evenings.",
   },
   {
     id: "00000000-0000-4000-8000-000000000012",
     userId: "00000000-0000-4000-8000-000000000003",
     slug: "demo-ecou",
     displayName: "Ecou Demo",
+    baseCity: "Iași",
+    genre: "folk",
+    bioRo: "Cântece pentru curți și săli mici.",
+    bioEn: "Songs for courtyards and small halls.",
   },
 ];
 
@@ -35,8 +44,23 @@ void databaseTask("Seed", async (db) => {
         id: performer.userId, name: performer.displayName, email: `${performer.slug}@example.invalid`,
         role: "artist", status: "active",
       }).onConflictDoNothing();
-      await tx.insert(artists).values({ ...performer, createdBy: adminId }).onConflictDoNothing();
+      await tx.insert(artists).values({
+        id: performer.id, userId: performer.userId, slug: performer.slug,
+        displayName: performer.displayName, baseCity: performer.baseCity, createdBy: adminId, isPublic: true,
+      }).onConflictDoUpdate({
+        target: artists.id,
+        set: { displayName: performer.displayName, baseCity: performer.baseCity, isPublic: true },
+      });
       await tx.insert(artistSettings).values({ artistId: performer.id }).onConflictDoNothing();
+      for (const [locale, bio] of [["ro", performer.bioRo], ["en", performer.bioEn]] as const) {
+        await tx.insert(artistTranslations).values({ artistId: performer.id, locale, bio }).onConflictDoUpdate({
+          target: [artistTranslations.artistId, artistTranslations.locale], set: { bio },
+        });
+      }
+      const [genre] = await tx.select({ id: genres.id }).from(genres).where(eq(genres.key, performer.genre));
+      if (genre) {
+        await tx.insert(artistGenres).values({ artistId: performer.id, genreId: genre.id }).onConflictDoNothing();
+      }
       await tx.insert(availabilityRules).values({
         id: performer.id, artistId: performer.id, weekday: 6, isAvailable: true,
         windowStart: "16:00", windowEnd: "23:00",

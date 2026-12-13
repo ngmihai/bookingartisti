@@ -1,8 +1,8 @@
 # BookingArtisti.com
 
-M3: a server-side availability engine alongside invite-only accounts and
-private artist profiles on Next.js, TypeScript, Tailwind, next-intl and Drizzle/Postgres.
-The public page remains a bilingual placeholder.
+M4: a public artist listing and calendar on the availability engine, with
+invite-only accounts, admin publishing and private drafts on Next.js, TypeScript, Tailwind,
+next-intl and Drizzle/Postgres.
 See [the plan](docs/PLAN.md) and [agent instructions](AGENTS.md).
 
 ## Local setup
@@ -26,7 +26,14 @@ npm run db:seed
 npm run dev
 ```
 
-Open [Romanian](http://localhost:3000/) or [English](http://localhost:3000/en).
+Open [Romanian artists](http://localhost:3000/artisti) or [English artists](http://localhost:3000/en/artists).
+The home page links there. Only artists with `is_public` are listed; admins can
+publish or unpublish a profile from the artist editor, while artists edit drafts.
+The fictional seed publishes both demo artists. An artist can hide the confirmed
+gig city from the profile editor; the venue and client never appear. Choosing
+an interval does not send an inquiry yet. The calendar shows a 4-status legend,
+uses `Europe/Bucharest` times, and covers the current Bucharest month plus the
+following 12 months.
 The theme follows the operating system until a visitor chooses a preference.
 The switcher saves visitor preferences in localStorage and signed-in
 preferences on the current user's database row.

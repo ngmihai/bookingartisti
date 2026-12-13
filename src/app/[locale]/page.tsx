@@ -6,6 +6,20 @@ import { SiteHeader } from "@/components/site-header";
 import { getPathname } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { getActor } from "@/server/auth";
+import { publicOrigin } from "@/server/config";
+
+export async function generateMetadata({ params }: PageProps<"/[locale]">) {
+  const { locale } = await params;
+  if (!hasLocale(routing.locales, locale)) notFound();
+  const t = await getTranslations({ locale, namespace: "Home" });
+  const origin = publicOrigin();
+  const url = (value: "ro" | "en") => new URL(getPathname({ locale: value, href: "/" }), origin).href;
+  return {
+    title: t("metadataTitle"),
+    description: t("description"),
+    alternates: { canonical: url(locale), languages: { ro: url("ro"), en: url("en"), "x-default": url("ro") } },
+  };
+}
 
 export default async function Home({ params }: PageProps<"/[locale]">) {
   const { locale } = await params;
@@ -33,6 +47,10 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
           <p className="description mt-6 max-w-[22em] leading-relaxed text-pretty text-muted sm:mt-8">
             {t("description")}
           </p>
+          <a className="mt-8 inline-block font-bold underline decoration-accent decoration-2 underline-offset-4"
+            href={getPathname({ locale, href: "/artists" })}>
+            {t("browse")}
+          </a>
         </div>
         <Record brand={t("brand")} />
       </main>

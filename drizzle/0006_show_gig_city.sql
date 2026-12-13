@@ -1,0 +1,1 @@
+ALTER TABLE "artist_settings" ADD COLUMN "show_gig_city" boolean DEFAULT true NOT NULL;

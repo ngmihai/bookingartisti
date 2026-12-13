@@ -1,3 +1,8 @@
+export function publicOrigin() {
+  if (!process.env.BETTER_AUTH_URL) return "http://localhost:3000";
+  return appOrigin();
+}
+
 export function appOrigin() {
   const url = new URL(process.env.BETTER_AUTH_URL ?? "");
   if (url.protocol !== "https:" && !isLoopback(url)) throw new Error("HTTPS is required.");

@@ -163,6 +163,7 @@ export const artistSettings = pgTable("artist_settings", {
   leadTimeDays: integer("lead_time_days"),
   maxAdvanceDays: integer("max_advance_days"),
   waitlistEnabled: boolean("waitlist_enabled").notNull().default(true),
+  showGigCity: boolean("show_gig_city").notNull().default(true),
   inquiryMode: inquiryMode("inquiry_mode"),
   icsTokenHash: text("ics_token_hash").unique(),
 });

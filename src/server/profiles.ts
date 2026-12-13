@@ -4,17 +4,22 @@ import { linkKinds, type ProfileInput } from "../artist-schema";
 import { artistScope, type Actor } from "./artists";
 import type { Database } from "./db";
 import {
-  artistGenres, artistLinks, artistMedia, artists, artistTranslations, genres, genreTranslations,
+  artistGenres, artistLinks, artistMedia, artists, artistSettings, artistTranslations, auditLog, genres,
+  genreTranslations,
 } from "./db/schema";
 import { preparePhoto, readPhoto, removePhoto, storePhoto } from "./photo";
 
-export async function loadProfile(db: Database, actor: Actor, id: string, locale: Locale) {
+type Reader = Pick<Database, "select">;
+type Writer = Pick<Database, "select" | "insert" | "update" | "delete" | "transaction">;
+
+export async function loadProfile(db: Reader, actor: Actor, id: string, locale: Locale) {
   const [artist] = await db.select({
     id: artists.id, displayName: artists.displayName, slug: artists.slug, baseCity: artists.baseCity,
-    revision: artists.profileRevision, photoId: artistMedia.id, altText: artistMedia.altText,
+    isPublic: artists.isPublic, revision: artists.profileRevision, photoId: artistMedia.id,
+    altText: artistMedia.altText, showGigCity: artistSettings.showGigCity,
   }).from(artists).leftJoin(artistMedia, and(
     eq(artists.profileImageId, artistMedia.id), eq(artists.id, artistMedia.artistId),
-  )).where(artistScope(actor, id));
+  )).leftJoin(artistSettings, eq(artistSettings.artistId, artists.id)).where(artistScope(actor, id));
   if (!artist) return null;
 
   const [translations, links, selected, labels] = await Promise.all([
@@ -30,6 +35,7 @@ export async function loadProfile(db: Database, actor: Actor, id: string, locale
   }
   return {
     ...artist,
+    showGigCity: artist.showGigCity ?? true,
     bioRo: translations.find((row) => row.locale === "ro")?.bio ?? "",
     bioEn: translations.find((row) => row.locale === "en")?.bio ?? "",
     links,
@@ -111,6 +117,7 @@ export async function saveProfile(
         artistId: id, kind, url: input[kind], sort,
       }));
       if (links.length) await tx.insert(artistLinks).values(links);
+      await tx.update(artistSettings).set({ showGigCity: input.showGigCity }).where(eq(artistSettings.artistId, id));
       return true;
     });
     if (!saved) {
@@ -123,4 +130,32 @@ export async function saveProfile(
   }
   if (previousKey) await discardPhoto(previousKey, id);
   return "saved";
+}
+
+export async function setArtistVisibility(
+  db: Writer, actor: Actor, id: string, revision: number, isPublic: boolean, requestId?: string,
+) {
+  if (actor.role !== "admin") return "forbidden";
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select({
+      isPublic: artists.isPublic, revision: artists.profileRevision,
+    }).from(artists).where(eq(artists.id, id));
+    if (!current) return "forbidden";
+    if (current.revision !== revision) return "conflict";
+    const [updated] = await tx.update(artists).set({
+      isPublic, profileRevision: revision + 1,
+    }).where(and(eq(artists.id, id), eq(artists.profileRevision, revision))).returning({ id: artists.id });
+    if (!updated) return "conflict";
+    await tx.insert(auditLog).values({
+      actorType: "admin",
+      actorId: actor.id,
+      action: isPublic ? "artist.published" : "artist.unpublished",
+      entityType: "artist",
+      entityId: id,
+      before: { isPublic: current.isPublic },
+      after: { isPublic },
+      requestId: requestId ?? crypto.randomUUID(),
+    });
+    return "saved";
+  });
 }
