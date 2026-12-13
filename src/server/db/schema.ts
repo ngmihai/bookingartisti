@@ -145,6 +145,7 @@ export const globalSettings = pgTable("global_settings", {
   minGigMinutes: integer("min_gig_minutes").notNull().default(60),
   bufferBeforeMin: integer("buffer_before_min").notNull().default(0),
   bufferAfterMin: integer("buffer_after_min").notNull().default(0),
+  travelBufferMin: integer("travel_buffer_min").notNull().default(0),
   slotStepMinutes: integer("slot_step_minutes").notNull().default(30),
   inquiryMode: inquiryMode("inquiry_mode").notNull().default("exclusive"),
   defaultLocale: locale("default_locale").notNull().default("ro"),
@@ -185,6 +186,7 @@ export const dateOverrides = pgTable("date_overrides", {
   dayCutoff: time("day_cutoff"),
   bufferBeforeMin: integer("buffer_before_min"),
   bufferAfterMin: integer("buffer_after_min"),
+  travelBufferMin: integer("travel_buffer_min"),
   note: text(),
 }, (t) => [unique().on(t.artistId, t.eventDate)]);
 

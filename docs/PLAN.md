@@ -1,6 +1,6 @@
 # BookingArtisti.com — Rebuild Plan
 
-Living document v0.5, 13 Dec 2026 (Europe/Bucharest). Source: plan page v0.4.
+Living document v0.6, 13 Dec 2026 (Europe/Bucharest). Source: plan page v0.4.
 
 A from-scratch Next.js rebuild centred on one booking engine: date and hour-interval availability with per-artist day cutoffs, a WhatsApp inquiry that holds the chosen intervals until the artist confirms, a 3-day avans hold, a waiting list, a lawyer-reviewed contract with configurable fields, artist profiles, light and dark mode, and EN/RO. Payments are designed to plug in later as their own phase.
 
@@ -106,13 +106,13 @@ Key columns only. All timestamps are `timestamptz`. Money is stored as integer m
 | genres / artist_genres / genre_translations | id, key; artist_id, genre_id; genre_id, locale, label | Genre tags on the public profile, translated. |
 | artist_links | id, artist_id, kind (instagram \| youtube \| spotify \| website \| other), url, sort | Optional social and media links. |
 | event_types / event_type_translations | id, key; event_type_id, locale, label | Translated labels for the kinds of events a client can pick. |
-| global_settings | day_cutoff (default 04:00), timezone (Europe/Bucharest), inquiry_hours (proposal 24), hold_hours (default 72), waitlist_claim_hours, min_gig_minutes, buffer_before_min, buffer_after_min, slot_step_minutes, inquiry_mode (exclusive \| multi), default_locale (ro) | Single row. The bottom of the precedence chain. inquiry_hours, min_gig_minutes, buffers and inquiry_mode are new in v0.2. |
+| global_settings | day_cutoff (default 04:00), timezone (Europe/Bucharest), inquiry_hours (proposal 24), hold_hours (default 72), waitlist_claim_hours, min_gig_minutes, buffer_before_min, buffer_after_min, travel_buffer_min, slot_step_minutes, inquiry_mode (exclusive \| multi), default_locale (ro) | Single row. The bottom of the precedence chain. The configurable starting values are 60 minutes minimum, a 30-minute step and zero buffers. |
 | artist_settings | artist_id, day_cutoff (nullable), inquiry_hours (nullable), hold_hours (nullable), min_gig_minutes (nullable), buffer_before_min, buffer_after_min, travel_buffer_min, lead_time_days, max_advance_days, waitlist_enabled, inquiry_mode (nullable), ics_token_hash | Null means inherit from global_settings. travel_buffer_min is added on top of the normal buffers when a second gig on the same day is in a different city (proposal). |
 | availability_rules | artist_id, weekday, is_available, window_start, window_end, valid_from, valid_to | Weekly pattern. Window times are clock times within the event day, so 18:00–04:00 is valid. |
-| date_overrides | artist_id, event_date, kind (available \| blocked \| custom_intervals), day_cutoff (nullable), buffer_before_min (nullable), buffer_after_min (nullable), note | Per-date exception. Unique on (artist_id, event_date). Can also override the cutoff and buffers for that day. |
+| date_overrides | artist_id, event_date, kind (available \| blocked \| custom_intervals), day_cutoff (nullable), buffer_before_min (nullable), buffer_after_min (nullable), travel_buffer_min (nullable), note | Per-date exception. Unique on (artist_id, event_date). Can also override the cutoff and buffers for that day. |
 | date_override_intervals | id, date_override_id, start_at timestamptz, end_at timestamptz, location_city | The intervals the artist says are available on that specific day, as stored UTC instants. Replaces the single custom window. Empty with kind = blocked means the day is closed. |
 | bookings | id, reference, artist_id, event_type_id, client_name, client_email, client_phone, client_locale, event_date (derived), location_city, location_venue (private), status, source (web \| admin \| mcp \| whatsapp), details jsonb, avans_amount_minor, fee_minor, currency, inquiry_sent_at, artist_confirmed_at, artist_declined_reason | Header for one reservation. It groups one or more intervals. location_city is shown publicly on a partly booked day; location_venue and client details never are. Price fields stay nullable until pricing is decided. |
-| booking_slots | id, booking_id, artist_id, event_date (derived), event_range tstzrange, blocked_range tstzrange, status (copied from bookings) | One row per chosen date and hour interval, so a reservation can cover several dates. blocked_range is event_range plus buffers and travel time. The exclusion constraint lives here. |
+| booking_slots | id, booking_id, artist_id, event_date (derived), event_range tstzrange, blocked_range tstzrange, status (copied from bookings) | One row per chosen date and hour interval, so a reservation can cover several dates. blocked_range is event_range plus that booking's own before and after buffers. Extra travel time for a different city is applied at read time for the candidate city, not stored, so it is not double-counted. The exclusion constraint lives here. |
 | holds | id, booking_id, kind (inquiry \| client \| waitlist_offer), expires_at, released_at, release_reason | One active hold per booking. An inquiry hold runs for inquiry_hours and waits for the artist; a client hold runs for hold_hours and waits for the avans. Expiry is applied by the write path and the sweep job. |
 | booking_action_tokens | id, booking_id, purpose (artist_confirm \| artist_decline), token_hash, expires_at, used_at, created_for (artist \| admin) | One-time links in the inquiry notification, so the artist can review and confirm without hunting in the dashboard. The link opens a page; the action itself needs a button press, so link previews cannot trigger it. |
 | waitlist_entries | id, artist_id, event_date, requested_range (the interval wanted), contact fields, locale, status, created_at, offered_at, claim_expires_at, claim_token_hash, email_verified_at | FIFO by created_at. See the Waiting list section. |
@@ -295,16 +295,18 @@ Promotion steps:
 
 ## 8. Public date status
 
-Each calendar date shows one of four statuses. They are derived per event day (using the day cutoff) from the artist's availability intervals for that day, minus confirmed bookings and minus inquiries and holds. Buffers and travel time are already included in `blocked_range`. The day availability comes from the per-date intervals if the artist set them, otherwise from the weekly rules.
+Each calendar date shows one of four statuses. They are derived per event day (using the day cutoff) from the artist's availability intervals for that day, minus confirmed bookings and minus inquiries and holds. Each booking's own before and after buffers are already included in `blocked_range`. Extra travel time for a different city is applied when reading availability for a candidate city. The day availability comes from the per-date intervals if the artist set them, otherwise from the weekly rules.
 
 | Status | EN / RO label | Rule | Call to action |
 | --- | --- | --- | --- |
-| available | Available / Disponibil | The day is open and no booking, inquiry or hold touches it. | Pick an hour interval and send an inquiry |
+| available | Available / Disponibil | A gig still fits and no confirmed block touches the open intervals. Inquiries and holds reduce the free intervals without making the day partial. | Pick an hour interval and send an inquiry |
 | partial | Partially available / Parțial disponibil | A confirmed booking blocks part of the day, but a free interval of at least min_gig_minutes remains after buffers and travel time. | See the city of the existing gig and the remaining intervals, then pick one and send an inquiry. The interval is subject to discussion on WhatsApp. |
 | pending | Pending / În așteptare | Without inquiries and holds, a free interval would remain. With them, none does. Someone sent an inquiry or started a booking and has not paid the avans. | Join the waiting list for an interval |
 | unavailable | Unavailable / Indisponibil | Closed by the weekly rules or an override, in the past or outside the booking horizon, or confirmed bookings leave no free interval of min_gig_minutes. | Optional: tell me if it frees up |
 
 Inquiry, held and contract_signed bookings all count as soft (pending) blocks, because the booking is not confirmed in any of them. Only confirmed bookings are hard blocks. A day is partial only when a confirmed booking blocks part of it and something remains; if the only block is an inquiry or a hold and part remains, the day is shown as available with the free intervals, since nothing is settled yet.
+
+**M3 approach.** Calculate free intervals in the server domain layer using Temporal and a read-only Postgres query. This keeps the rules testable without a database and uses stored UTC ranges rather than reconstructing bookings from local dates. The alternative of showing a partial day for a soft block alone was rejected: an inquiry is not a confirmed gig. Soft blocks count only while an unreleased hold exists; M5 must keep that invariant when writing inquiries and holds. The simplified single-window example below illustrates the status; the engine returns both the status and the remaining bookable intervals. See the README for the configurable defaults and interval conventions.
 
 ```typescript
 type Interval = { start: number; end: number }; // epoch ms, half-open [start, end)
@@ -324,8 +326,7 @@ function dateStatus(
   const freeSoft = subtract(freeHard, soft);
   if (!hasSlot(freeSoft, minSlotMs)) return "pending";
 
-  const touched = confirmed.length > 0 || soft.length > 0;
-  return touched ? "partial" : "available";
+  return confirmed.length > 0 ? "partial" : "available";
 }
 ```
 
@@ -518,7 +519,7 @@ Status as of 13 Dec 2026 (Europe/Bucharest).
 - [ ] Commission on the avans only, or on the full fee? *(Accountant. Blocks Phase 2)*
 - [ ] Who invoices whom, and can every artist issue invoices? *(Accountant. Blocks Phase 2)*
 - [ ] Which ID fields does the contract template require (CI series and number, CNP, address, issuing authority, expiry date, other)? Is a click-through acceptance enough? Which language version prevails? *(Lawyer. Blocks Phase 1)*
-- [ ] Multiple gigs per event day are now part of the flow. What is the minimum gig length (min_gig_minutes) and the slot step the client can pick from? *(Blocks M3. Proposal: 60 minutes minimum, 30-minute step)*
+- [x] Multiple gigs per event day are now part of the flow. What is the minimum gig length (min_gig_minutes) and the slot step the client can pick from? *(Provisional M3 defaults: 60 minutes minimum, 30-minute step. Easy to change in global_settings.)*
 - [ ] Default hold length (proposed 3 days) and waitlist claim window (proposed 24 hours). *(Defaults, easy to change later)*
 - [ ] Bookings close to the event, when the hold length exceeds the time left: shorter hold, or pay immediately? *(Blocks M5)*
 - [ ] Cancellation policy and what happens to the avans on cancellation. *(Lawyer and accountant. Blocks the contract template)*
@@ -533,7 +534,7 @@ Status as of 13 Dec 2026 (Europe/Bucharest).
 - [ ] Will artists accept moving their WhatsApp number to the Business API? *(Gates the WhatsApp agent in Phase 4)*
 - [ ] New in v0.2: how long an inquiry blocks the slot before it expires (proposed 24 hours), and whether admin can extend it. *(Blocks M5)*
 - [ ] New in v0.2: can several inquiries coexist on the same interval, or does the first one block it and others join the waiting list? *(Blocks M5. Proposal: exclusive, others go to the waiting list)*
-- [ ] New in v0.2: default buffers before and after a gig, and extra travel time when the next gig is in another city. *(Blocks M3)*
+- [x] New in v0.2: default buffers before and after a gig, and extra travel time when the next gig is in another city. *(Provisional M3 defaults: zero before, after and travel. Travel is computed at read time for the candidate city; stored blocked_range keeps only that booking's own buffers.)*
 - [ ] New in v0.2: who receives the WhatsApp inquiry, the artist or a manager, and is the email notice to the artist enough as a fallback? *(Blocks M5)*
 - [ ] New in v0.2: can one reservation cover several dates, and does it get one contract and one avans? *(Blocks M5)*
 - [ ] New in v0.2: can the artist change the interval or terms when confirming an inquiry? *(Proposal: yes)*
@@ -543,6 +544,7 @@ Status as of 13 Dec 2026 (Europe/Bucharest).
 
 ## 19. Changelog
 
+- **v0.6 · 13 Dec 2026** — M3: clarified that only a confirmed block can make a day partial. With soft blocks alone, a day remains available if a gig still fits. Travel for a different city is applied when reading availability, not stored in blocked_range. Provisional defaults: 60-minute minimum, 30-minute step, zero buffers.
 - **v0.5 · 13 Dec 2026** — Recorded the M2 Better Auth and private draft decisions; database hosting is still open.
 - **v0.4 · 13 Dec 2026** — Added light and dark mode: defaults to the system setting, manual light / dark / system toggle remembered per user, no flash of the wrong theme on load, emails and contract PDFs stay light. Added to the stack, milestone M1 and the data model (users.theme_preference), and to the MVP scope.
 - **v0.3 · 13 Dec 2026** — Sentry and error tracking taken out of the MVP stack and milestone M1 and moved to a later iteration. The MVP relies on Vercel built-in logs only. The audit log stays in the MVP. The Solo maintainer risk now lists reviewing Vercel logs, with error alerts deferred alongside Sentry.

@@ -1,7 +1,7 @@
 # BookingArtisti.com
 
-M2: invite-only accounts and private artist profiles on the Next.js,
-TypeScript, Tailwind, next-intl and Drizzle/Postgres foundation.
+M3: a server-side availability engine alongside invite-only accounts and
+private artist profiles on Next.js, TypeScript, Tailwind, next-intl and Drizzle/Postgres.
 The public page remains a bilingual placeholder.
 See [the plan](docs/PLAN.md) and [agent instructions](AGENTS.md).
 
@@ -64,6 +64,40 @@ to its direct connection URL and skip Compose. The migration user must be
 able to install `btree_gist`. Do not use a production database for seeding
 or tests. `ALLOW_DEMO_DATA=true` is for development and CI only.
 
+## Availability engine
+
+`loadAvailability(db, actor, artistId, eventDate, { now, city })` in
+`src/server/booking/load-availability.ts` reads one artist's schedule. Pass a
+server-verified artist or admin; missing and inaccessible artists return
+`null`. The last argument is optional. `eventDate` is `YYYY-MM-DD` in
+Europe/Bucharest; `now` and the returned half-open `free` ranges use epoch
+milliseconds. The result also includes `status`, `minGigMinutes` and
+`slotStepMinutes`. This is a read, not a reservation.
+
+- An event day ends at the **next date's** cutoff. Temporal shifts nonexistent
+  clocks forward and uses the first occurrence of repeated clocks. Cutoffs
+  are minute-precision from 00:00 through 11:59. Lead and advance limits are
+  inclusive counts of event dates.
+- Weekly hours use ISO weekdays and inclusive validity dates. Working
+  intervals combine; breaks subtract. Two null times denote the full event
+  day. A date override replaces the pattern: `available` opens the whole
+  day, `blocked` closes it, `custom_intervals` uses only its UTC intervals.
+- Start times follow the step from each opening. An interval is returned
+  only if a minimum gig fits. Existing blocked ranges already include that
+  booking's own before and after buffers. The new gig must still fit setup
+  before and teardown after without touching the inside of a stored block.
+  Allow additional transfer time between gigs on the same day when the
+  requested `city` differs; that travel is not stored on the booking.
+  Date settings override artist settings, then global defaults; zero is
+  explicit, null inherits.
+- Soft statuses (`inquiry`, `held`, `contract_signed`) block time only while
+  an unreleased hold exists. Confirmed bookings always count. If soft holds
+  remove the last fit, the result is `pending`. If no gig fits even without
+  them, it is `unavailable`.
+- The seeded artist `demo-orbita` has two Saturdays with 16:00–18:00 and
+  20:00–23:00 free. `DEMO-LIVE` makes one `partial`; `DEMO-INQUIRY` leaves
+  the other `available`.
+
 ## Migrations and fixtures
 
 - Edit `src/server/db/schema.ts`, then run `npm run db:generate -- --name=description`.
@@ -110,5 +144,5 @@ These are not business decisions. The locale prefix is `as-needed` in
 `src/i18n/routing.ts` pending the URL audit. Database hosting is undecided;
 Better Auth uses the existing database. `global_settings` starts with a 04:00 cutoff, 24-hour inquiry,
 72-hour avans hold, 24-hour claim, 60-minute minimum, 30-minute step and
-zero buffers. The exclusion constraint implements **exclusive** inquiries;
+zero before, after and travel buffers. The exclusion constraint implements **exclusive** inquiries;
 supporting multi-inquiry mode requires a new migration before enabling it.
