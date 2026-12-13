@@ -1,11 +1,13 @@
 # BookingArtisti.com
 
-M5: booking core (inquiries with GiST exclusion-constraint slots, prefilled
-`wa.me` links, artist confirm/decline from dashboard or one-time email review
-links, avans holds, configurable contract form with AES-256-GCM sensitive
-fields, light-mode PDF generation, private signed downloads, read-only share
-links, manual avans confirmation via `markAvansPaid()`) on Next.js, TypeScript,
-Tailwind, next-intl and Drizzle/Postgres.
+M6 (plus Pre-M6 mobile UX & client portal): waiting list with email
+verification, FIFO promotion under the Postgres exclusion constraint, offer
+claim/lapse/withdraw flows, audited manual overrides, idempotent scheduled
+sweep and GDPR retention jobs (`CRON_SECRET` + `vercel.json`), per-artist
+notification toggles (`notify_email`, `notify_whatsapp`, `waitlist_enabled`),
+and a passwordless Client "My Reservations" portal (`/rezervarile-mele` &
+`/en/my-bookings`) built on Next.js, TypeScript, Tailwind, next-intl and
+Drizzle/Postgres.
 See [the plan](docs/PLAN.md) and [agent instructions](AGENTS.md).
 
 ## Local setup
@@ -29,14 +31,17 @@ npm run db:seed
 npm run dev
 ```
 
-Open [Romanian artists](http://localhost:3000/artisti) or [English artists](http://localhost:3000/en/artists).
+Open [Romanian artists](http://localhost:3000/artisti), [English artists](http://localhost:3000/en/artists),
+or [My bookings](http://localhost:3000/rezervarile-mele).
 The home page links there. Only artists with `is_public` are listed; admins can
 publish or unpublish a profile from the artist editor, while artists edit drafts.
-The fictional seed publishes both demo artists. An artist can hide the confirmed
-gig city from the profile editor; the venue and client never appear. Choosing
-an interval does not send an inquiry yet. The calendar shows a 4-status legend,
-uses `Europe/Bucharest` times, and covers the current Bucharest month plus the
-following 12 months.
+The fictional seed publishes both demo artists. An artist can configure gig-city
+visibility, email alerts, the WhatsApp inquiry button, and the waiting list from
+the profile editor; the venue and client never appear publicly. Pending days (and
+confirmed-full days when enabled) allow joining the waiting list with email
+verification, showing only the count of verified people ahead. The calendar shows
+a 4-status legend, uses `Europe/Bucharest` times, and covers the current Bucharest
+month plus the following 12 months.
 The theme follows the operating system until a visitor chooses a preference.
 The switcher saves visitor preferences in localStorage and signed-in
 preferences on the current user's database row.
@@ -61,8 +66,11 @@ preferences on the current user's database row.
 
 For a hosted environment, migrate the database, omit `ALLOW_DEMO_DATA` and
 `MAILPIT_URL`, set `BETTER_AUTH_URL` to the HTTPS origin and use a separate
-`BETTER_AUTH_SECRET`. Supply `RESEND_API_KEY`, a verified `EMAIL_FROM`
-address and `BLOB_READ_WRITE_TOKEN` for a **private** Vercel Blob store.
+`BETTER_AUTH_SECRET`, `CONTRACT_ENCRYPTION_KEY`, and `CRON_SECRET`. Supply
+`RESEND_API_KEY`, a verified `EMAIL_FROM` address and `BLOB_READ_WRITE_TOKEN`
+for a **private** Vercel Blob store. Vercel Cron invokes `/api/v1/cron/sweep`
+(every 15 minutes) and `/api/v1/cron/retention` (daily) with
+`Authorization: Bearer $CRON_SECRET`.
 Disable email link tracking to preserve the sign-in fragment. To provision an
 admin, set `ADMIN_EMAIL` privately in the operator environment and run
 `npm run admin:create` once. It refuses to promote an existing account. Never
@@ -100,10 +108,10 @@ milliseconds. The result also includes `status`, `minGigMinutes` and
   requested `city` differs; that travel is not stored on the booking.
   Date settings override artist settings, then global defaults; zero is
   explicit, null inherits.
-- Soft statuses (`inquiry`, `held`, `contract_signed`) block time only while
-  an unreleased hold exists. Confirmed bookings always count. If soft holds
-  remove the last fit, the result is `pending`. If no gig fits even without
-  them, it is `unavailable`.
+- Soft statuses (`inquiry`, `held`, `contract_signed`, and active `waitlist_offer`
+  draft reservations) block time only while an unreleased hold exists. Confirmed
+  bookings always count. If soft holds remove the last fit, the result is `pending`.
+  If no gig fits even without them, it is `unavailable`.
 - The seeded artist `demo-orbita` has two Saturdays with 16:00–18:00 and
   20:00–23:00 free. `DEMO-LIVE` makes one `partial`; `DEMO-INQUIRY` leaves
   the other `available`.

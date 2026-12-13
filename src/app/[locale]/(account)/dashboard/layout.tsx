@@ -13,9 +13,10 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       <div className="mb-10 flex flex-wrap items-center justify-between gap-4 border-y border-rule py-4">
         <div className="flex flex-wrap items-center gap-5">
           <p className="eyebrow"><span className="status-dot" />{t(actor.role)}</p>
-          <nav className="flex items-center gap-4 text-sm font-bold">
+          <nav className="flex flex-wrap items-center gap-4 text-sm font-bold">
             <Link className="text-link" href="/dashboard">{t(actor.role === "admin" ? "roster" : "artist")}</Link>
             <Link className="text-link" href="/dashboard/bookings">{t("bookings")}</Link>
+            <Link className="text-link" href="/dashboard/waitlist">{t("waitlist")}</Link>
           </nav>
         </div>
         <form action={signOut}>

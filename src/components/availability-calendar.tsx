@@ -3,16 +3,20 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { useLocale, useTranslations } from "next-intl";
 import { useRef, useState, useTransition } from "react";
-import { submitInquiryAction } from "@/app/booking-actions";
+import { joinWaitlistAction, submitInquiryAction } from "@/app/booking-actions";
 import { Link, useRouter } from "@/i18n/navigation";
 import { isNextLocalDay, slotChoices } from "@/server/booking/choices";
 import type { DateStatus, Interval } from "@/server/booking/intervals";
+import { saveRecentShare } from "./recent-shares";
 
 export type PublicDay = {
   date: string;
   status: DateStatus;
   free: Interval[];
   cities: string[];
+  openWindows?: Interval[];
+  hasConfirmedBlock?: boolean;
+  queueCount?: number;
 };
 
 export type SelectedInterval = {
@@ -41,9 +45,11 @@ function Chevron({ direction }: { direction: "left" | "right" }) {
 }
 
 export function AvailabilityCalendar({
-  slug, month, today, days, stepMinutes, minMinutes, previousMonth, nextMonth, eventTypes, turnstileSiteKey,
+  slug, artistName, month, today, days, stepMinutes, minMinutes, previousMonth, nextMonth,
+  eventTypes, waitlistEnabled = true, turnstileSiteKey,
 }: {
   slug: string;
+  artistName: string;
   month: string;
   today: string;
   days: PublicDay[];
@@ -52,18 +58,25 @@ export function AvailabilityCalendar({
   previousMonth: string | null;
   nextMonth: string | null;
   eventTypes: readonly EventTypeOption[];
+  waitlistEnabled?: boolean;
   turnstileSiteKey?: string;
 }) {
   const t = useTranslations("Catalogue");
   const tb = useTranslations("Booking");
+  const tw = useTranslations("Waitlist");
   const locale = useLocale() as "ro" | "en";
   const router = useRouter();
   const [active, setActive] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, { start: number; end: number }>>({});
   const [selected, setSelected] = useState<Record<string, SelectedInterval>>({});
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [waitlistFallbackSlot, setWaitlistFallbackSlot] = useState<SelectedInterval | null>(null);
+  const [waitlistJoined, setWaitlistJoined] = useState<{ date: string; aheadCount: number } | null>(null);
+  const [waitlistErrorKey, setWaitlistErrorKey] = useState<string | null>(null);
   const [submitting, startSubmit] = useTransition();
+  const [joiningWaitlist, startJoinWaitlist] = useTransition();
   const details = useRef<HTMLDivElement>(null);
+  const requestCard = useRef<HTMLDivElement>(null);
   const step = stepMinutes * 60_000;
   const minimum = minMinutes * 60_000;
   const time = new Intl.DateTimeFormat(locale, { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: false });
@@ -93,9 +106,9 @@ export function AvailabilityCalendar({
     return hours ? t("hours", { hours }) : t("minutesOnly", { minutes });
   }
 
-  function draftFor(date: string, window: Interval) {
+  function draftFor(date: string, window: Interval, prefix = "") {
     const choices = slotChoices(window, step, minimum);
-    const key = `${date}:${window.start}`;
+    const key = `${prefix}${date}:${window.start}`;
     const current = drafts[key] ?? selected[key];
     const start = choices.find((choice) => choice.start === current?.start) ?? choices[0];
     const ends = start?.ends ?? [];
@@ -105,7 +118,8 @@ export function AvailabilityCalendar({
 
   function choose(date: string) {
     setActive(date);
-    // On narrow screens the details card sits below the calendar; bring it into view.
+    setWaitlistErrorKey(null);
+    setWaitlistJoined((prev) => (prev?.date === date ? prev : null));
     requestAnimationFrame(() => {
       if (!window.matchMedia("(max-width: 1023px)").matches) return;
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -113,13 +127,20 @@ export function AvailabilityCalendar({
     });
   }
 
+  function scrollToRequest() {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    requestCard.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }
+
   function handleInquirySubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorKey(null);
+    setWaitlistFallbackSlot(null);
     const form = new FormData(event.currentTarget);
+    const slots = selectedEntries.map(([, slot]) => slot);
     const payload = {
       artistSlug: slug,
-      slots: selectedEntries.map(([, slot]) => slot),
+      slots,
       clientName: String(form.get("clientName") ?? ""),
       clientEmail: String(form.get("clientEmail") ?? ""),
       clientPhone: String(form.get("clientPhone") ?? ""),
@@ -134,8 +155,17 @@ export function AvailabilityCalendar({
     startSubmit(async () => {
       const result = await submitInquiryAction(payload);
       if (result.ok) {
+        saveRecentShare({
+          reference: result.reference,
+          shareToken: result.shareToken,
+          artistName,
+          createdAt: new Date().toISOString(),
+        });
         router.push({ pathname: "/booking/[token]", params: { token: result.shareToken } });
         return;
+      }
+      if (result.code === "slot_taken" && waitlistEnabled && slots[0]) {
+        setWaitlistFallbackSlot(slots[0]);
       }
       const map: Record<string, string> = {
         slot_taken: "slotTaken",
@@ -149,7 +179,50 @@ export function AvailabilityCalendar({
     });
   }
 
+  function handleWaitlistSubmit(slot: SelectedInterval, event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setWaitlistErrorKey(null);
+    const form = new FormData(event.currentTarget);
+    const payload = {
+      artistSlug: slug,
+      slot,
+      clientName: String(form.get("clientName") ?? ""),
+      clientEmail: String(form.get("clientEmail") ?? ""),
+      clientPhone: String(form.get("clientPhone") ?? ""),
+      locale,
+      turnstileToken: String(form.get("cf-turnstile-response") ?? "") || undefined,
+    };
+
+    startJoinWaitlist(async () => {
+      const result = await joinWaitlistAction(payload);
+      if (result.ok) {
+        setWaitlistJoined({ date: slot.eventDate, aheadCount: result.aheadCount });
+        setWaitlistFallbackSlot(null);
+        return;
+      }
+      const map: Record<string, string> = {
+        already_waiting: "alreadyOnList",
+        waitlist_disabled: "waitlistDisabled",
+        too_many_entries: "tooManyEntries",
+        invalid_slot: "invalidRange",
+        slot_free: "slotFreeNow",
+        bot_check_failed: "botCheckFailed",
+      };
+      setWaitlistErrorKey(map[result.code] ?? "failed");
+    });
+  }
+
   const monthLink = (target: string) => ({ pathname: "/artists/[slug]", params: { slug }, query: { month: target } }) as const;
+  const openWaitlistWindows = open?.openWindows ?? [];
+  const showWaitlistPanel = Boolean(
+    open
+    && open.free.length === 0
+    && waitlistEnabled
+    && openWaitlistWindows.length > 0
+    && (open.status === "pending" || (open.status === "unavailable" && open.hasConfirmedBlock)),
+  );
+  const waitlistFirstWindow = open && showWaitlistPanel ? openWaitlistWindows[0] : null;
+  const waitlistDraft = open && waitlistFirstWindow ? draftFor(open.date, waitlistFirstWindow, "wl:") : null;
 
   return (
     <section aria-labelledby="availability-title">
@@ -176,23 +249,30 @@ export function AvailabilityCalendar({
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-7 gap-1.5 text-center text-xs font-semibold tracking-wide text-muted uppercase">
+          <div className="mt-5 grid grid-cols-7 gap-1 text-center text-xs font-semibold tracking-wide text-muted uppercase sm:gap-1.5">
             {weekdays.map((day) => (
               <abbr key={day} title={t(day)} className="py-1 no-underline">{t(`weekdaysShort.${day}`)}</abbr>
             ))}
           </div>
-          <div className="mt-1.5 grid grid-cols-7 gap-1.5">
+          <div className="mt-1.5 grid grid-cols-7 gap-1 sm:gap-1.5">
             {Array.from({ length: offset }, (_, index) => <span key={`empty-${index}`} aria-hidden="true" />)}
             {days.map((day) => {
               const number = Temporal.PlainDate.from(day.date).day;
               const hasSelection = selectedEntries.some(([, item]) => item.eventDate === day.date);
+              const canJoinWaitlistOnUnavailable = Boolean(
+                waitlistEnabled
+                && day.status === "unavailable"
+                && day.hasConfirmedBlock
+                && (day.openWindows?.length ?? 0) > 0,
+              );
+              const interactive = day.status !== "unavailable" || canJoinWaitlistOnUnavailable;
               return (
                 <button key={day.date} type="button" className="day" data-status={day.status}
                   data-active={active === day.date || undefined}
                   data-today={day.date === today || undefined}
                   data-selected={hasSelection || undefined}
                   aria-current={day.date === today ? "date" : undefined}
-                  disabled={day.status === "unavailable"}
+                  disabled={!interactive}
                   aria-pressed={active === day.date} aria-label={`${number} ${t(day.status)}`}
                   onClick={() => choose(day.date)}>
                   <span className="day-number">{number}</span>
@@ -236,6 +316,9 @@ export function AvailabilityCalendar({
                   </p>
                 )}
                 {open.status === "pending" && <p className="mt-3 text-sm text-muted">{t("pendingHint")}</p>}
+                {open.status === "unavailable" && showWaitlistPanel && (
+                  <p className="mt-3 text-sm text-muted">{t("unavailableWaitlistHint")}</p>
+                )}
                 {open.free.map((window) => {
                   const draft = draftFor(open.date, window);
                   if (!draft.start || draft.end == null) return null;
@@ -245,7 +328,10 @@ export function AvailabilityCalendar({
                   const unchanged = saved?.start === start && saved.end === end;
                   return (
                     <div key={window.start} className="slot-picker mt-4 border-t border-rule pt-4">
-                      <p className="text-sm font-semibold">{t("freeWindow", { range: range(window.start, window.end, open.date) })}</p>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-sm font-semibold">{t("freeWindow", { range: range(window.start, window.end, open.date) })}</p>
+                        <span className="text-xs font-semibold text-muted">{t("duration", { duration: duration(end - start) })}</span>
+                      </div>
                       <div className="mt-3 grid grid-cols-2 gap-3">
                         <label className="field">{t("start")}
                           <select value={start} onChange={(event) => {
@@ -270,9 +356,9 @@ export function AvailabilityCalendar({
                           </select>
                         </label>
                       </div>
-                      <p className="mt-2 text-sm text-muted">{t("duration", { duration: duration(end - start) })}</p>
-                      <button type="button" className="primary mt-3 w-full" disabled={unchanged} onClick={() => {
+                      <button type="button" className="primary mt-4 w-full" disabled={unchanged} onClick={() => {
                         setErrorKey(null);
+                        setWaitlistFallbackSlot(null);
                         setSelected((current) => ({ ...current, [draft.key]: { eventDate: open.date, start, end } }));
                       }}>
                         {unchanged ? t("added") : saved ? t("update") : t("add")}
@@ -280,12 +366,100 @@ export function AvailabilityCalendar({
                     </div>
                   );
                 })}
+                {open.free.length > 0 && selectedEntries.length > 0 && (
+                  <button
+                    type="button"
+                    className="month-link mt-3 w-full text-center lg:hidden"
+                    onClick={scrollToRequest}
+                  >
+                    {t("continueToRequest")} ↓
+                  </button>
+                )}
                 {open.free.length > 0 && <p className="mt-4 text-xs text-muted">{t("requestNote")}</p>}
+
+                {showWaitlistPanel && waitlistDraft && waitlistDraft.start && waitlistDraft.end != null && (
+                  <div className="mt-4 border-t border-rule pt-4 grid gap-3.5">
+                    <p className="text-xs font-semibold text-muted">
+                      {t("queueCount", { count: waitlistJoined?.date === open.date ? waitlistJoined.aheadCount : (open.queueCount ?? 0) })}
+                    </p>
+                    {waitlistJoined?.date === open.date ? (
+                      <div role="status" className="grid gap-1.5 rounded-xl border border-rule bg-paper p-3.5 text-sm">
+                        <p className="font-bold">{tw("joinedHeading")}</p>
+                        <p className="text-muted">{tw("joinedDetail")}</p>
+                      </div>
+                    ) : (
+                      <form
+                        className="slot-picker grid gap-3"
+                        onSubmit={(event) => handleWaitlistSubmit(
+                          { eventDate: open.date, start: waitlistDraft.start!.start, end: waitlistDraft.end! },
+                          event,
+                        )}
+                      >
+                        <div>
+                          <h4 className="font-bold tracking-tight">{tw("joinTitle")}</h4>
+                          <p className="mt-1 text-xs text-muted">{tw("joinHint")}</p>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <label className="field">{t("start")}
+                            <select value={waitlistDraft.start.start} onChange={(event) => {
+                              const nextStart = Number(event.target.value);
+                              const next = waitlistDraft.choices.find((choice) => choice.start === nextStart);
+                              setDrafts((current) => ({
+                                ...current,
+                                [waitlistDraft.key]: { start: nextStart, end: next?.ends.at(-1) ?? nextStart },
+                              }));
+                            }}>
+                              {waitlistDraft.choices.map((choice) => (
+                                <option key={choice.start} value={choice.start}>{clock(choice.start, open.date)}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="field">{t("end")}
+                            <select value={waitlistDraft.end} onChange={(event) => {
+                              setDrafts((current) => ({
+                                ...current,
+                                [waitlistDraft.key]: { start: waitlistDraft.start!.start, end: Number(event.target.value) },
+                              }));
+                            }}>
+                              {waitlistDraft.ends.map((option) => (
+                                <option key={option} value={option}>{clock(option, open.date)}</option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                        <fieldset disabled={joiningWaitlist} className="grid gap-3">
+                          <label className="field">{tb("name")}
+                            <input name="clientName" required minLength={2} maxLength={120} autoComplete="name" />
+                          </label>
+                          <label className="field">{tb("email")}
+                            <input type="email" name="clientEmail" required maxLength={254} autoComplete="email" />
+                          </label>
+                          <label className="field">{tb("phone")}
+                            <input type="tel" name="clientPhone" required minLength={7} maxLength={32} autoComplete="tel" />
+                          </label>
+                          {turnstileSiteKey && (
+                            <div className="cf-turnstile" data-sitekey={turnstileSiteKey} />
+                          )}
+                          {waitlistErrorKey && (
+                            <p role="alert" className="text-sm font-semibold text-accent">
+                              {waitlistErrorKey === "botCheckFailed" || waitlistErrorKey === "failed"
+                                ? tb(waitlistErrorKey as "failed")
+                                : tw(waitlistErrorKey as "alreadyOnList")}
+                            </p>
+                          )}
+                          <button type="submit" className="primary mt-1 w-full" disabled={joiningWaitlist}>
+                            {joiningWaitlist ? tw("joining") : tw("joinButton")}
+                          </button>
+                        </fieldset>
+                      </form>
+                    )}
+                  </div>
+                )}
               </>
             )}
           </div>
 
-          <div className="panel">
+          <div ref={requestCard} className="panel scroll-mt-6">
             <div role="status" aria-label={t("selection")}>
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-lg font-bold tracking-tight">{t("selection")}</h3>
@@ -359,6 +533,39 @@ export function AvailabilityCalendar({
                   )}
                   <button type="submit" className="primary mt-1 w-full" disabled={submitting}>
                     {submitting ? tb("submitting") : tb("submit")}
+                  </button>
+                </fieldset>
+              </form>
+            )}
+
+            {waitlistFallbackSlot && (
+              <form
+                className="mt-4 grid gap-3 border-t border-rule pt-4"
+                onSubmit={(event) => handleWaitlistSubmit(waitlistFallbackSlot, event)}
+              >
+                <div>
+                  <h4 className="font-bold tracking-tight">{tw("joinTitle")}</h4>
+                  <p className="mt-1 text-xs text-muted">{tw("joinHint")}</p>
+                </div>
+                <fieldset disabled={joiningWaitlist} className="grid gap-3">
+                  <label className="field">{tb("name")}
+                    <input name="clientName" required minLength={2} maxLength={120} autoComplete="name" />
+                  </label>
+                  <label className="field">{tb("email")}
+                    <input type="email" name="clientEmail" required maxLength={254} autoComplete="email" />
+                  </label>
+                  <label className="field">{tb("phone")}
+                    <input type="tel" name="clientPhone" required minLength={7} maxLength={32} autoComplete="tel" />
+                  </label>
+                  {waitlistErrorKey && (
+                    <p role="alert" className="text-sm font-semibold text-accent">
+                      {waitlistErrorKey === "botCheckFailed" || waitlistErrorKey === "failed"
+                        ? tb(waitlistErrorKey as "failed")
+                        : tw(waitlistErrorKey as "alreadyOnList")}
+                    </p>
+                  )}
+                  <button type="submit" className="primary w-full" disabled={joiningWaitlist}>
+                    {joiningWaitlist ? tw("joining") : tw("joinButton")}
                   </button>
                 </fieldset>
               </form>

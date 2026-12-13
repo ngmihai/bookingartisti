@@ -126,18 +126,13 @@ body {
     text-align: center;
     padding-block: 2.5rem 4rem;
   }
-  .hero h1 { font-size: min(16vw, 6rem); }
+  .hero h1 { font-size: min(16vw, 6rem); margin-inline-start: 0; }
   .hero p { justify-content: center; }
   .record { width: min(88%, 410px); justify-self: center; }
 }
 
 @media (max-width: 410px) {
   .shell { width: 92%; }
-  header nav { gap: 0.55rem; }
-}
-
-@media (max-width: 355px) {
-  header { justify-content: center; }
 }
 
 .public-title {
@@ -164,7 +159,7 @@ body {
 .artist-card:hover { border-color: var(--color-ink); }
 
 .panel {
-  padding: clamp(1.25rem, 2.2vw, 2rem);
+  padding: clamp(1rem, 2.5vw, 2rem);
   background: var(--color-surface);
   border: 1px solid var(--color-rule);
   border-radius: 1.25rem;
@@ -173,9 +168,10 @@ body {
 .genre {
   display: inline-flex;
   align-items: center;
+  min-height: 2.5rem;
   gap: .5rem;
-  padding: .45rem .85rem;
-  font-size: .85rem;
+  padding: .45rem .9rem;
+  font-size: .875rem;
   border: 1px solid var(--color-rule);
   border-radius: 2rem;
   accent-color: var(--color-ink);
@@ -239,8 +235,8 @@ a.genre[aria-current="page"], .genre:has(:checked) {
 .icon-button {
   display: inline-grid;
   place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.75rem;
+  height: 2.75rem;
   cursor: pointer;
   color: var(--color-ink);
   border: 1px solid var(--color-rule);
@@ -395,6 +391,8 @@ a.genre[aria-current="page"], .genre:has(:checked) {
 
 .field :is(input, textarea, select) {
   min-width: 0;
+  min-height: 2.75rem;
+  font-size: 1rem;
   padding: .65rem .85rem;
   color: var(--color-ink);
   background: var(--color-input);
@@ -422,6 +420,10 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   background-repeat: no-repeat;
   background-position: right .8rem center;
   background-size: 1.1rem 1.1rem;
+}
+
+.field select::picker-icon {
+  display: none;
 }
 
 .slot-picker select {

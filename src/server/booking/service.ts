@@ -1,35 +1,28 @@
-import { Temporal } from "@js-temporal/polyfill";
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { Locale } from "next-intl";
 import {
   buildContractFormSchema,
   parseFieldSchema,
   type ConfirmInquiryInput,
   type InquiryInput,
-  type SlotInput,
 } from "../../booking-schema";
 import type { Actor } from "../artists";
-import type { Database } from "../db";
 import {
   artists,
   artistSettings,
   auditLog,
-  availabilityRules,
   bookingActionTokens,
   bookings,
   bookingShareTokens,
   bookingSlots,
   contracts,
   contractTemplates,
-  dateOverrideIntervals,
-  dateOverrides,
   eventTypes,
   eventTypeTranslations,
   globalSettings,
   holds,
   users,
 } from "../db/schema";
-import { resolveSchedule, type Schedule } from "./availability";
 import {
   encryptSensitive,
   generateBookingReference,
@@ -37,13 +30,26 @@ import {
   hashToken,
   signContractDownload,
 } from "./crypto";
-import { localDateAt } from "./event-day";
+import {
+  computeHoldExpiry,
+  type DbOrTx,
+  expireStaleHolds,
+  isExclusionViolation,
+  maxActiveHoldsPerEmail,
+  preferredLabel,
+  prepareValidatedSlots,
+  queueBookingExpiredEmail,
+  queueInquiryCreatedNotifications,
+  type RequestContext,
+  toRangeSql,
+} from "./helpers";
 import { dispatchOutbox, queueNotification } from "./notifications";
 import { formatMoney, manualPaymentProvider } from "./payments";
 import { renderContractPdf } from "./pdf";
 import { removeContractPdf, storeContractPdf } from "./storage";
 import { verifyTurnstile } from "./turnstile";
-import { bookingActionUrl, bookingShareUrl, contractSignUrl, dashboardBookingUrl } from "./urls";
+import { bookingShareUrl, contractSignUrl, dashboardBookingUrl } from "./urls";
+import { promoteWaitlist } from "./waitlist";
 import {
   buildInquiryWhatsAppMessage,
   buildWhatsAppUrl,
@@ -51,259 +57,14 @@ import {
   formatSlotSummary,
 } from "./whatsapp";
 
-type DbOrTx = Pick<Database, "select" | "selectDistinct" | "insert" | "update" | "delete" | "transaction">;
-type Tx = Pick<Database, "select" | "selectDistinct" | "insert" | "update" | "delete">;
+export { expireStaleHolds, isExclusionViolation, type RequestContext };
 
-const defaultMaxActiveHoldsPerEmail = 2;
 const contractRetentionYears = 5;
-
-export type RequestContext = {
-  requestId?: string;
-  ip?: string | null;
-  userAgent?: string | null;
-  now?: number;
-};
 
 class RollbackResult<T> extends Error {
   constructor(readonly payload: T) {
     super("Rollback with domain result");
   }
-}
-
-export function isExclusionViolation(error: unknown): boolean {
-  let current: unknown = error;
-  for (let depth = 0; depth < 4 && current && typeof current === "object"; depth++) {
-    if ("code" in current && (current as { code?: unknown }).code === "23P01") return true;
-    current = "cause" in current ? (current as { cause?: unknown }).cause : null;
-  }
-  return false;
-}
-
-function maxActiveHoldsPerEmail() {
-  const parsed = Number(process.env.MAX_ACTIVE_HOLDS_PER_EMAIL);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : defaultMaxActiveHoldsPerEmail;
-}
-
-function toRangeSql(startMs: number, endMs: number) {
-  return sql`tstzrange(${new Date(startMs).toISOString()}::timestamptz, ${new Date(endMs).toISOString()}::timestamptz, '[)')`;
-}
-
-function computeHoldExpiry(now: number, hours: number, earliestSlotStart: number) {
-  return new Date(Math.min(now + hours * 3_600_000, earliestSlotStart));
-}
-
-function preferredLabel<T extends { locale: string }>(rows: readonly T[], locale: Locale) {
-  return rows.find((r) => r.locale === locale) ?? rows.find((r) => r.locale === "ro") ?? rows[0];
-}
-
-type PreparedSlot = {
-  eventDate: string;
-  start: number;
-  end: number;
-  blockedStart: number;
-  blockedEnd: number;
-};
-
-async function prepareValidatedSlots(
-  tx: Tx,
-  artistId: string,
-  slots: readonly SlotInput[],
-  now: number,
-): Promise<
-  | { ok: true; prepared: PreparedSlot[]; inquiryHours: number; holdHours: number }
-  | { ok: false; code: "invalid_slot" }
-> {
-  if (!slots.length) return { ok: false, code: "invalid_slot" };
-  const sorted = [...slots].sort((a, b) => a.start - b.start);
-  for (let i = 1; i < sorted.length; i++) {
-    if (sorted[i].start < sorted[i - 1].end) return { ok: false, code: "invalid_slot" };
-  }
-
-  const [config] = await tx.select({
-    global: {
-      dayCutoff: globalSettings.dayCutoff,
-      inquiryHours: globalSettings.inquiryHours,
-      holdHours: globalSettings.holdHours,
-      minGigMinutes: globalSettings.minGigMinutes,
-      bufferBeforeMin: globalSettings.bufferBeforeMin,
-      bufferAfterMin: globalSettings.bufferAfterMin,
-      travelBufferMin: globalSettings.travelBufferMin,
-      slotStepMinutes: globalSettings.slotStepMinutes,
-    },
-    artist: {
-      dayCutoff: artistSettings.dayCutoff,
-      inquiryHours: artistSettings.inquiryHours,
-      holdHours: artistSettings.holdHours,
-      minGigMinutes: artistSettings.minGigMinutes,
-      leadTimeDays: artistSettings.leadTimeDays,
-      maxAdvanceDays: artistSettings.maxAdvanceDays,
-      bufferBeforeMin: artistSettings.bufferBeforeMin,
-      bufferAfterMin: artistSettings.bufferAfterMin,
-      travelBufferMin: artistSettings.travelBufferMin,
-    },
-  }).from(artists)
-    .crossJoin(globalSettings)
-    .leftJoin(artistSettings, eq(artistSettings.artistId, artists.id))
-    .where(eq(artists.id, artistId));
-
-  if (!config) return { ok: false, code: "invalid_slot" };
-
-  const dateSet = new Set<string>([localDateAt(now).toString()]);
-  for (const slot of sorted) {
-    dateSet.add(slot.eventDate);
-    dateSet.add(Temporal.PlainDate.from(slot.eventDate).add({ days: 1 }).toString());
-  }
-  const dates = [...dateSet];
-
-  const [weekly, overrides] = await Promise.all([
-    tx.select().from(availabilityRules).where(eq(availabilityRules.artistId, artistId)),
-    tx.select({
-      id: dateOverrides.id,
-      eventDate: dateOverrides.eventDate,
-      kind: dateOverrides.kind,
-      dayCutoff: dateOverrides.dayCutoff,
-      bufferBeforeMin: dateOverrides.bufferBeforeMin,
-      bufferAfterMin: dateOverrides.bufferAfterMin,
-      travelBufferMin: dateOverrides.travelBufferMin,
-    }).from(dateOverrides).where(and(
-      eq(dateOverrides.artistId, artistId),
-      inArray(dateOverrides.eventDate, dates),
-    )),
-  ]);
-
-  const customIds = overrides.filter((o) => o.kind === "custom_intervals").map((o) => o.id);
-  const storedIntervals = customIds.length
-    ? await tx.select({
-      overrideId: dateOverrideIntervals.dateOverrideId,
-      start: dateOverrideIntervals.startAt,
-      end: dateOverrideIntervals.endAt,
-    }).from(dateOverrideIntervals).where(inArray(dateOverrideIntervals.dateOverrideId, customIds))
-    : [];
-
-  const scheduleInput: Schedule = {
-    global: config.global,
-    artist: config.artist,
-    weekly,
-    overrides: overrides.map((row) => ({
-      ...row,
-      intervals: storedIntervals
-        .filter((i) => i.overrideId === row.id)
-        .map(({ start, end }) => ({ start: start.getTime(), end: end.getTime() })),
-    })),
-  };
-
-  const prepared: PreparedSlot[] = [];
-  for (const slot of sorted) {
-    if (slot.start < now || slot.end <= slot.start) return { ok: false, code: "invalid_slot" };
-    const schedule = resolveSchedule(slot.eventDate, now, scheduleInput);
-    const minMs = schedule.minGigMinutes * 60_000;
-    const stepMs = schedule.slotStepMinutes * 60_000;
-    if (slot.end - slot.start < minMs) return { ok: false, code: "invalid_slot" };
-    const containing = schedule.windows.find((w) => w.start <= slot.start && slot.end <= w.end);
-    if (!containing) return { ok: false, code: "invalid_slot" };
-    if ((slot.start - containing.start) % stepMs !== 0 || (slot.end - slot.start) % stepMs !== 0) {
-      return { ok: false, code: "invalid_slot" };
-    }
-    prepared.push({
-      eventDate: slot.eventDate,
-      start: slot.start,
-      end: slot.end,
-      blockedStart: slot.start - schedule.beforeMs,
-      blockedEnd: slot.end + schedule.afterMs,
-    });
-  }
-
-  // Also ensure candidate blocked ranges do not overlap each other after adding buffers.
-  for (let i = 1; i < prepared.length; i++) {
-    if (prepared[i].blockedStart < prepared[i - 1].blockedEnd) {
-      return { ok: false, code: "invalid_slot" };
-    }
-  }
-
-  return {
-    ok: true,
-    prepared,
-    inquiryHours: config.artist?.inquiryHours ?? config.global.inquiryHours,
-    holdHours: config.artist?.holdHours ?? config.global.holdHours,
-  };
-}
-
-export async function expireStaleHolds(
-  tx: Tx,
-  filter: { artistId: string; ranges: readonly { start: number; end: number }[] } | { bookingId: string },
-  now: number,
-  requestId: string,
-  ip?: string | null,
-): Promise<string[]> {
-  const nowDate = new Date(now);
-  let candidates: { bookingId: string; holdId: string; status: typeof bookings.$inferSelect.status }[] = [];
-
-  if ("bookingId" in filter) {
-    candidates = await tx.select({
-      bookingId: bookings.id,
-      holdId: holds.id,
-      status: bookings.status,
-    }).from(bookings)
-      .innerJoin(holds, and(eq(holds.bookingId, bookings.id), isNull(holds.releasedAt)))
-      .where(and(
-        eq(bookings.id, filter.bookingId),
-        inArray(bookings.status, ["inquiry", "held", "contract_signed"]),
-        lte(holds.expiresAt, nowDate),
-      ))
-      .for("update", { of: bookings });
-  } else {
-    if (!filter.ranges.length) return [];
-    const overlapPredicates = filter.ranges.map(
-      (range) => sql`${bookingSlots.blockedRange} && ${toRangeSql(range.start, range.end)}`,
-    );
-    const matching = await tx.selectDistinct({
-      bookingId: bookings.id,
-    }).from(bookingSlots)
-      .innerJoin(bookings, eq(bookings.id, bookingSlots.bookingId))
-      .innerJoin(holds, and(eq(holds.bookingId, bookings.id), isNull(holds.releasedAt)))
-      .where(and(
-        eq(bookingSlots.artistId, filter.artistId),
-        inArray(bookingSlots.status, ["inquiry", "held", "contract_signed"]),
-        lte(holds.expiresAt, nowDate),
-        or(...overlapPredicates),
-      ));
-
-    if (!matching.length) return [];
-    const ids = matching.map((m) => m.bookingId).sort();
-    candidates = await tx.select({
-      bookingId: bookings.id,
-      holdId: holds.id,
-      status: bookings.status,
-    }).from(bookings)
-      .innerJoin(holds, and(eq(holds.bookingId, bookings.id), isNull(holds.releasedAt)))
-      .where(and(
-        inArray(bookings.id, ids),
-        inArray(bookings.status, ["inquiry", "held", "contract_signed"]),
-        lte(holds.expiresAt, nowDate),
-      ))
-      .orderBy(asc(bookings.id))
-      .for("update", { of: bookings });
-  }
-
-  const expiredIds: string[] = [];
-  for (const item of candidates) {
-    await tx.update(holds).set({ releasedAt: nowDate, releaseReason: "expired" })
-      .where(eq(holds.id, item.holdId));
-    // Cascades booking_slots.status = 'expired' via slot_matches_booking FK.
-    await tx.update(bookings).set({ status: "expired" }).where(eq(bookings.id, item.bookingId));
-    await tx.insert(auditLog).values({
-      actorType: "system",
-      action: "booking.expired",
-      entityType: "booking",
-      entityId: item.bookingId,
-      before: { status: item.status },
-      after: { status: "expired" },
-      requestId,
-      ip: ip ?? null,
-    });
-    expiredIds.push(item.bookingId);
-  }
-  return expiredIds;
 }
 
 export type CreateInquiryResult =
@@ -363,7 +124,7 @@ export async function createInquiry(
       if (!validated.ok) return { ok: false, code: "invalid_slot" };
 
       // Free stale holds overlapping the candidate blocked ranges in this same transaction.
-      await expireStaleHolds(
+      const lazilyExpired = await expireStaleHolds(
         tx,
         {
           artistId: artist.id,
@@ -373,6 +134,12 @@ export async function createInquiry(
         requestId,
         ctx.ip,
       );
+      for (const expired of lazilyExpired) {
+        if (expired.holdKind !== "waitlist_offer") {
+          const mailId = await queueBookingExpiredEmail(tx, expired);
+          if (mailId) outboxIds.push(mailId);
+        }
+      }
 
       // Cap active non-confirmed holds per contact email to deter hold-squatting.
       const [{ activeCount }] = await tx.select({
@@ -465,125 +232,41 @@ export async function createInquiry(
         ip: ctx.ip ?? null,
       });
 
-      const shareUrl = bookingShareUrl(input.locale, share.raw);
-      const confirmUrl = bookingActionUrl(artist.artistLocale, confirmToken.raw);
-      const declineUrl = bookingActionUrl(artist.artistLocale, declineToken.raw);
-      const artistDashUrl = dashboardBookingUrl(artist.artistLocale, booking.id);
-
-      const clientEventLabel = preferredLabel(eventTypeLabels, input.locale)?.label ?? "";
-      const artistEventLabel = preferredLabel(eventTypeLabels, artist.artistLocale)?.label ?? "";
-      const artistSchedule = validated.prepared.map((s) => formatSlotSummary(s, artist.artistLocale)).join("\n");
-      const clientSchedule = validated.prepared.map((s) => formatSlotSummary(s, input.locale)).join("\n");
-
-      const whatsappMessage = buildInquiryWhatsAppMessage({
-        locale: input.locale,
+      const queued = await queueInquiryCreatedNotifications(tx, {
+        bookingId: booking.id,
         reference,
         artistName: artist.displayName,
+        artistEmail: artist.artistEmail,
+        artistLocale: artist.artistLocale,
+        notifyEmail: validated.notifyEmail,
+        clientEmail: input.clientEmail,
+        clientLocale: input.locale,
+        locationCity: input.locationCity,
+        eventTypeLabels,
         slots: validated.prepared,
-        eventType: clientEventLabel,
-        city: input.locationCity,
-        shareUrl,
+        expiresAt,
+        shareRawToken: share.raw,
+        confirmRawToken: confirmToken.raw,
+        declineRawToken: declineToken.raw,
       });
-      const whatsappUrl = buildWhatsAppUrl(artist.whatsappPhone, whatsappMessage);
+      outboxIds.push(...queued);
 
-      const artistOutbox = await queueNotification(tx, {
-        kind: "inquiry_received_artist",
-        to: artist.artistEmail,
-        locale: artist.artistLocale,
-        dedupeKey: `inquiry:artist:${booking.id}`,
-        payload: artist.artistLocale === "en" ? {
-          subject: `New booking inquiry (${reference}) — ${input.locationCity}`,
-          heading: `New inquiry for ${artist.displayName} (${reference})`,
-          paragraphs: [
-            `A client requested the following interval(s) (held until ${formatBucharestDateTime(expiresAt, "en")}):`,
-            `Event type: ${artistEventLabel}\nCity: ${input.locationCity}\nSchedule (Romania time):\n${artistSchedule}`,
-            "Review the inquiry and press the button on the review page to confirm or decline.",
-          ],
-          links: [
-            { label: "Review & confirm inquiry", url: confirmUrl },
-            { label: "Review & decline inquiry", url: declineUrl },
-            { label: "Open in dashboard", url: artistDashUrl },
-          ],
-        } : {
-          subject: `Solicitare nouă de rezervare (${reference}) — ${input.locationCity}`,
-          heading: `Solicitare nouă pentru ${artist.displayName} (${reference})`,
-          paragraphs: [
-            `Un client a solicitat următorul program (blocat temporar până la ${formatBucharestDateTime(expiresAt, "ro")}):`,
-            `Tip eveniment: ${artistEventLabel}\nOraș: ${input.locationCity}\nProgram (ora României):\n${artistSchedule}`,
-            "Deschide pagina de verificare și apasă butonul pentru a confirma sau refuza.",
-          ],
-          links: [
-            { label: "Verifică și confirmă solicitarea", url: confirmUrl },
-            { label: "Verifică și refuză solicitarea", url: declineUrl },
-            { label: "Deschide în panoul de control", url: artistDashUrl },
-          ],
-        },
-      });
-      if (artistOutbox) outboxIds.push(artistOutbox);
-
-      // Notify active admins as well (PLAN.md §5).
-      const admins = await tx.select({
-        id: users.id,
-        email: users.email,
-        locale: users.locale,
-      }).from(users).where(and(eq(users.role, "admin"), eq(users.status, "active")));
-      for (const adminUser of admins) {
-        if (adminUser.email === artist.artistEmail) continue;
-        const adminDashUrl = dashboardBookingUrl(adminUser.locale, booking.id);
-        const adminEventLabel = preferredLabel(eventTypeLabels, adminUser.locale)?.label ?? "";
-        const adminSchedule = validated.prepared.map((s) => formatSlotSummary(s, adminUser.locale)).join("\n");
-        const adminOutbox = await queueNotification(tx, {
-          kind: "inquiry_received_admin",
-          to: adminUser.email,
-          locale: adminUser.locale,
-          dedupeKey: `inquiry:admin:${booking.id}:${adminUser.id}`,
-          payload: adminUser.locale === "en" ? {
-            subject: `[Admin] New inquiry ${reference} — ${artist.displayName}`,
-            heading: `New inquiry ${reference} for ${artist.displayName}`,
-            paragraphs: [
-              `Event: ${adminEventLabel} in ${input.locationCity}\nHeld until: ${formatBucharestDateTime(expiresAt, "en")}`,
-              adminSchedule,
-            ],
-            links: [{ label: "Manage booking in dashboard", url: adminDashUrl }],
-          } : {
-            subject: `[Admin] Solicitare nouă ${reference} — ${artist.displayName}`,
-            heading: `Solicitare nouă ${reference} pentru ${artist.displayName}`,
-            paragraphs: [
-              `Eveniment: ${adminEventLabel} în ${input.locationCity}\nBlocat până la: ${formatBucharestDateTime(expiresAt, "ro")}`,
-              adminSchedule,
-            ],
-            links: [{ label: "Gestionează rezervarea în panou", url: adminDashUrl }],
-          },
-        });
-        if (adminOutbox) outboxIds.push(adminOutbox);
-      }
-
-      const clientOutbox = await queueNotification(tx, {
-        kind: "inquiry_received_client",
-        to: input.clientEmail,
-        locale: input.locale,
-        dedupeKey: `inquiry:client:${booking.id}`,
-        payload: input.locale === "en" ? {
-          subject: `Inquiry received — ${artist.displayName} (${reference})`,
-          heading: `We received your inquiry for ${artist.displayName}`,
-          paragraphs: [
-            `Reference: ${reference}\nEvent: ${clientEventLabel} in ${input.locationCity}`,
-            `Requested schedule (Romania time):\n${clientSchedule}`,
-            `Your slot is held until ${formatBucharestDateTime(expiresAt, "en")} while the artist reviews your request.`,
-          ],
-          links: [{ label: "Follow booking status", url: shareUrl }],
-        } : {
-          subject: `Solicitare înregistrată — ${artist.displayName} (${reference})`,
-          heading: `Solicitarea ta pentru ${artist.displayName} a fost înregistrată`,
-          paragraphs: [
-            `Referință: ${reference}\nEveniment: ${clientEventLabel} în ${input.locationCity}`,
-            `Program solicitat (ora României):\n${clientSchedule}`,
-            `Intervalul este rezervat temporar până la ${formatBucharestDateTime(expiresAt, "ro")} cât timp artistul confirmă solicitarea.`,
-          ],
-          links: [{ label: "Urmărește statusul rezervării", url: shareUrl }],
-        },
-      });
-      if (clientOutbox) outboxIds.push(clientOutbox);
+      const shareUrl = bookingShareUrl(input.locale, share.raw);
+      const clientEventLabel = preferredLabel(eventTypeLabels, input.locale)?.label ?? "";
+      const whatsappUrl = validated.notifyWhatsapp
+        ? buildWhatsAppUrl(
+          artist.whatsappPhone,
+          buildInquiryWhatsAppMessage({
+            locale: input.locale,
+            reference,
+            artistName: artist.displayName,
+            slots: validated.prepared,
+            eventType: clientEventLabel,
+            city: input.locationCity,
+            shareUrl,
+          }),
+        )
+        : null;
 
       return {
         ok: true,
@@ -640,6 +323,7 @@ export async function confirmInquiry(
   const nowDate = new Date(now);
   const requestId = ctx.requestId ?? crypto.randomUUID();
   const outboxIds: string[] = [];
+  let expiredPromote: { artistId: string } | null = null;
 
   try {
     const result = await db.transaction(async (tx): Promise<ConfirmInquiryResult> => {
@@ -692,7 +376,16 @@ export async function confirmInquiry(
       }
 
       const expired = await expireStaleHolds(tx, { bookingId }, now, requestId, ctx.ip);
-      if (expired.length) return { ok: false, code: "expired" };
+      if (expired.length) {
+        for (const item of expired) {
+          if (item.holdKind !== "waitlist_offer") {
+            const mailId = await queueBookingExpiredEmail(tx, item);
+            if (mailId) outboxIds.push(mailId);
+          }
+        }
+        expiredPromote = { artistId: row.artistId };
+        return { ok: false, code: "expired" };
+      }
       if (row.status !== "inquiry") return { ok: false, code: "invalid_state" };
 
       const [settings] = await tx.select({
@@ -746,7 +439,6 @@ export async function confirmInquiry(
 
       const expiresAt = computeHoldExpiry(now, holdHours, earliestStart);
 
-      // Release inquiry hold and mark all unused action tokens used.
       await tx.update(holds).set({ releasedAt: nowDate, releaseReason: "artist_confirmed" })
         .where(and(eq(holds.bookingId, bookingId), isNull(holds.releasedAt)));
       await tx.update(bookingActionTokens).set({ usedAt: nowDate })
@@ -756,7 +448,6 @@ export async function confirmInquiry(
       const nextAvans = input.avansAmountMinor !== undefined ? input.avansAmountMinor : row.avansAmountMinor;
       const nextCurrency = input.currency !== undefined ? input.currency : row.currency;
 
-      // Cascades booking_slots.status = 'held' via slot_matches_booking FK.
       await tx.update(bookings).set({
         status: "held",
         artistConfirmedAt: nowDate,
@@ -798,7 +489,6 @@ export async function confirmInquiry(
       });
 
       const contractUrl = contractSignUrl(row.clientLocale, contractTok.raw);
-
       const paymentReq = await manualPaymentProvider.requestAvans(
         { id: bookingId, reference: row.reference, artistId: row.artistId, locale: row.clientLocale },
         { amountMinor: nextAvans, currency: nextCurrency },
@@ -818,7 +508,7 @@ export async function confirmInquiry(
           paragraphs: [
             `Your inquiry ${row.reference} is now held until ${deadlineLabel} (Romania time).`,
             `City: ${row.locationCity}\nSchedule:\n${schedule}`,
-            `To finalize your booking, please review and sign the contract using the private link below, then complete the deposit before the deadline.`,
+            "To finalize your booking, please review and sign the contract using the private link below, then complete the deposit before the deadline.",
             paymentReq.instructions,
           ],
           links: [{ label: "Complete and sign contract", url: contractUrl }],
@@ -828,7 +518,7 @@ export async function confirmInquiry(
           paragraphs: [
             `Solicitarea ${row.reference} este reținută pentru tine până la ${deadlineLabel} (ora României).`,
             `Oraș: ${row.locationCity}\nProgram:\n${schedule}`,
-            `Pentru a finaliza rezervarea, te rugăm să completezi și să semnezi contractul folosind linkul privat de mai jos, apoi să achiți avansul înainte de termen.`,
+            "Pentru a finaliza rezervarea, te rugăm să completezi și să semnezi contractul folosind linkul privat de mai jos, apoi să achiți avansul înainte de termen.",
             paymentReq.instructions,
           ],
           links: [{ label: "Completează și semnează contractul", url: contractUrl }],
@@ -845,8 +535,12 @@ export async function confirmInquiry(
       };
     });
 
-    if (result.ok && outboxIds.length) {
+    if (outboxIds.length) {
       await dispatchOutbox(db, outboxIds);
+    }
+    if (expiredPromote) {
+      const targetArtist: { artistId: string } = expiredPromote;
+      await promoteWaitlist(db, targetArtist.artistId, ctx);
     }
     return result;
   } catch (error) {
@@ -871,6 +565,7 @@ export async function declineInquiry(
   const requestId = ctx.requestId ?? crypto.randomUUID();
   const cleanReason = reason.trim();
   const outboxIds: string[] = [];
+  let freed: { artistId: string; ranges: { start: number; end: number }[] } | null = null;
 
   const result = await db.transaction(async (tx): Promise<DeclineInquiryResult> => {
     let bookingId: string;
@@ -900,6 +595,7 @@ export async function declineInquiry(
 
     const [row] = await tx.select({
       id: bookings.id,
+      artistId: bookings.artistId,
       reference: bookings.reference,
       artistUserId: artists.userId,
       artistName: artists.displayName,
@@ -916,8 +612,16 @@ export async function declineInquiry(
       return { ok: false, code: "forbidden" };
     }
 
+    const slotRanges = await tx.select({
+      start: sql<number>`floor(extract(epoch from lower(${bookingSlots.blockedRange})) * 1000)`.mapWith(Number),
+      end: sql<number>`ceil(extract(epoch from upper(${bookingSlots.blockedRange})) * 1000)`.mapWith(Number),
+    }).from(bookingSlots).where(eq(bookingSlots.bookingId, bookingId));
+
     const expired = await expireStaleHolds(tx, { bookingId }, now, requestId, ctx.ip);
-    if (expired.length) return { ok: false, code: "expired" };
+    if (expired.length) {
+      freed = { artistId: row.artistId, ranges: slotRanges };
+      return { ok: false, code: "expired" };
+    }
     if (row.status !== "inquiry") return { ok: false, code: "invalid_state" };
 
     await tx.update(holds).set({ releasedAt: nowDate, releaseReason: "artist_declined" })
@@ -966,11 +670,16 @@ export async function declineInquiry(
     });
     if (notice) outboxIds.push(notice);
 
+    freed = { artistId: row.artistId, ranges: slotRanges };
     return { ok: true, bookingId };
   });
 
-  if (result.ok && outboxIds.length) {
+  if (outboxIds.length) {
     await dispatchOutbox(db, outboxIds);
+  }
+  if (freed) {
+    const released: { artistId: string; ranges: { start: number; end: number }[] } = freed;
+    await promoteWaitlist(db, released.artistId, { ...ctx, freedRanges: released.ranges });
   }
   return result;
 }
@@ -1009,6 +718,7 @@ export async function signContract(
     artistName: artists.displayName,
     artistEmail: users.email,
     artistLocale: users.locale,
+    notifyEmail: artistSettings.notifyEmail,
     clientEmail: bookings.clientEmail,
     clientLocale: bookings.clientLocale,
     locationCity: bookings.locationCity,
@@ -1020,6 +730,7 @@ export async function signContract(
   }).from(bookings)
     .innerJoin(artists, eq(artists.id, bookings.artistId))
     .innerJoin(users, eq(users.id, artists.userId))
+    .leftJoin(artistSettings, eq(artistSettings.artistId, artists.id))
     .where(eq(bookings.id, tok.bookingId));
 
   if (!meta) return { ok: false, code: "not_found" };
@@ -1027,7 +738,6 @@ export async function signContract(
     return { ok: false, code: meta.status === "expired" ? "expired" : "invalid_state" };
   }
 
-  // Load latest published template for booking's locale (fallback to Romanian).
   const templates = await db.select().from(contractTemplates)
     .where(eq(contractTemplates.status, "published"))
     .orderBy(desc(contractTemplates.version));
@@ -1088,7 +798,6 @@ export async function signContract(
     ...sensitiveValues,
   };
 
-  // Render immutable light-mode PDF and store in private storage before locking the row.
   const { buffer, sha256 } = await renderContractPdf({
     locale: meta.clientLocale,
     reference: meta.reference,
@@ -1104,6 +813,7 @@ export async function signContract(
   retentionUntil.setUTCFullYear(retentionUntil.getUTCFullYear() + contractRetentionYears);
 
   const outboxIds: string[] = [];
+  let expiredPromote = false;
   let result: SignContractResult;
   try {
     result = await db.transaction(async (tx): Promise<SignContractResult> => {
@@ -1112,7 +822,10 @@ export async function signContract(
       if (!locked) return { ok: false, code: "not_found" };
 
       const expired = await expireStaleHolds(tx, { bookingId: meta.id }, now, requestId, ctx.ip);
-      if (expired.length) return { ok: false, code: "expired" };
+      if (expired.length) {
+        expiredPromote = true;
+        return { ok: false, code: "expired" };
+      }
       if (locked.status !== "held") return { ok: false, code: "invalid_state" };
 
       const [contract] = await tx.insert(contracts).values({
@@ -1185,34 +898,35 @@ export async function signContract(
       });
       if (clientMail) outboxIds.push(clientMail);
 
-      const artistDashUrl = dashboardBookingUrl(meta.artistLocale, meta.id);
-
-      const artistMail = await queueNotification(tx, {
-        kind: "contract_signed_artist",
-        to: meta.artistEmail,
-        locale: meta.artistLocale,
-        dedupeKey: `contract:artist:${contract.id}`,
-        payload: meta.artistLocale === "en" ? {
-          subject: `Contract signed (${meta.reference}) — awaiting deposit`,
-          heading: `Client signed the contract for ${meta.reference}`,
-          paragraphs: [
-            "The signed contract PDF is attached. Once you receive the deposit (avans), mark it as paid in your dashboard to confirm the booking.",
-          ],
-          links: [{ label: "Open booking in dashboard", url: artistDashUrl }],
-          pdfKey,
-          pdfFilename,
-        } : {
-          subject: `Contract semnat (${meta.reference}) — așteaptă avansul`,
-          heading: `Clientul a semnat contractul pentru ${meta.reference}`,
-          paragraphs: [
-            "Găsești atașat contractul semnat în format PDF. După încasarea avansului, marchează-l ca plătit din panoul de control pentru a confirma ferm rezervarea.",
-          ],
-          links: [{ label: "Deschide rezervarea în panou", url: artistDashUrl }],
-          pdfKey,
-          pdfFilename,
-        },
-      });
-      if (artistMail) outboxIds.push(artistMail);
+      if (meta.notifyEmail !== false) {
+        const artistDashUrl = dashboardBookingUrl(meta.artistLocale, meta.id);
+        const artistMail = await queueNotification(tx, {
+          kind: "contract_signed_artist",
+          to: meta.artistEmail,
+          locale: meta.artistLocale,
+          dedupeKey: `contract:artist:${contract.id}`,
+          payload: meta.artistLocale === "en" ? {
+            subject: `Contract signed (${meta.reference}) — awaiting deposit`,
+            heading: `Client signed the contract for ${meta.reference}`,
+            paragraphs: [
+              "The signed contract PDF is attached. Once you receive the deposit (avans), mark it as paid in your dashboard to confirm the booking.",
+            ],
+            links: [{ label: "Open booking in dashboard", url: artistDashUrl }],
+            pdfKey,
+            pdfFilename,
+          } : {
+            subject: `Contract semnat (${meta.reference}) — așteaptă avansul`,
+            heading: `Clientul a semnat contractul pentru ${meta.reference}`,
+            paragraphs: [
+              "Găsești atașat contractul semnat în format PDF. După încasarea avansului, marchează-l ca plătit din panoul de control pentru a confirma ferm rezervarea.",
+            ],
+            links: [{ label: "Deschide rezervarea în panou", url: artistDashUrl }],
+            pdfKey,
+            pdfFilename,
+          },
+        });
+        if (artistMail) outboxIds.push(artistMail);
+      }
 
       const download = signContractDownload(contract.id, 300, now);
       return { ok: true, contractId: contract.id, pdfSha256: sha256, downloadPath: download.path };
@@ -1224,6 +938,9 @@ export async function signContract(
 
   if (!result.ok) {
     await removeContractPdf(pdfKey);
+    if (expiredPromote) {
+      await promoteWaitlist(db, meta.artistId, ctx);
+    }
     return result;
   }
 
@@ -1252,10 +969,12 @@ export async function cancelBooking(
   const requestId = ctx.requestId ?? crypto.randomUUID();
   const cleanReason = reason.trim();
   const outboxIds: string[] = [];
+  let freed: { artistId: string; ranges: { start: number; end: number }[] } | null = null;
 
   const result = await db.transaction(async (tx): Promise<CancelBookingResult> => {
     const [row] = await tx.select({
       id: bookings.id,
+      artistId: bookings.artistId,
       reference: bookings.reference,
       artistUserId: artists.userId,
       artistName: artists.displayName,
@@ -1272,6 +991,11 @@ export async function cancelBooking(
     if (!["inquiry", "held", "contract_signed", "confirmed"].includes(row.status)) {
       return { ok: false, code: "invalid_state" };
     }
+
+    const slotRanges = await tx.select({
+      start: sql<number>`floor(extract(epoch from lower(${bookingSlots.blockedRange})) * 1000)`.mapWith(Number),
+      end: sql<number>`ceil(extract(epoch from upper(${bookingSlots.blockedRange})) * 1000)`.mapWith(Number),
+    }).from(bookingSlots).where(eq(bookingSlots.bookingId, bookingId));
 
     await tx.update(holds).set({ releasedAt: nowDate, releaseReason: "cancelled" })
       .where(and(eq(holds.bookingId, bookingId), isNull(holds.releasedAt)));
@@ -1318,11 +1042,16 @@ export async function cancelBooking(
     });
     if (notice) outboxIds.push(notice);
 
+    freed = { artistId: row.artistId, ranges: slotRanges };
     return { ok: true, bookingId };
   });
 
   if (result.ok && outboxIds.length) {
     await dispatchOutbox(db, outboxIds);
+  }
+  if (result.ok && freed) {
+    const released: { artistId: string; ranges: { start: number; end: number }[] } = freed;
+    await promoteWaitlist(db, released.artistId, { ...ctx, freedRanges: released.ranges });
   }
   return result;
 }

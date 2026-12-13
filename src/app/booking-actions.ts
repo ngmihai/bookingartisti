@@ -6,13 +6,23 @@ import { getLocale } from "next-intl/server";
 import { z } from "zod";
 import {
   cancelBookingSchema,
+  clientLookupSchema,
   confirmInquirySchema,
   declineInquirySchema,
   extendHoldSchema,
   inquirySchema,
   markAvansPaidSchema,
+  waitlistClaimSchema,
+  waitlistJoinSchema,
+  waitlistOverrideSchema,
 } from "@/booking-schema";
 import { getActor } from "@/server/auth";
+import {
+  issueContractLinkFromPortal,
+  loadClientPortal,
+  requestClientPortalLink,
+  withdrawWaitlistFromPortal,
+} from "@/server/booking/client-portal";
 import { markAvansPaid } from "@/server/booking/payments";
 import { inspectActionToken } from "@/server/booking/queries";
 import {
@@ -25,6 +35,16 @@ import {
   rotateShareToken,
   signContract,
 } from "@/server/booking/service";
+import {
+  claimWaitlistOffer,
+  inspectWaitlistClaimToken,
+  inspectWaitlistVerifyToken,
+  inspectWaitlistWithdrawToken,
+  joinWaitlist,
+  overrideWaitlistPromotion,
+  verifyWaitlistEntry,
+  withdrawWaitlistEntry,
+} from "@/server/booking/waitlist";
 import { getDb } from "@/server/db";
 
 const ipSchema = z.union([z.ipv4(), z.ipv6()]);
@@ -46,6 +66,7 @@ function revalidateBookingViews() {
   revalidatePath("/[locale]/artists/[slug]", "page");
   revalidatePath("/[locale]/dashboard/bookings", "page");
   revalidatePath("/[locale]/dashboard/bookings/[id]", "page");
+  revalidatePath("/[locale]/dashboard/waitlist", "page");
 }
 
 export async function submitInquiryAction(raw: unknown) {
@@ -221,6 +242,148 @@ export async function rotateShareTokenAction(bookingId: string) {
   const locale = await getLocale();
   try {
     const result = await rotateShareToken(getDb(), bookingId, actor, locale, await requestMeta());
+    if (result.ok) revalidateBookingViews();
+    return result;
+  } catch {
+    return { ok: false as const, code: "failed" as const };
+  }
+}
+
+export async function requestClientPortalAction(rawEmail: unknown) {
+  const parsed = clientLookupSchema.safeParse({ email: rawEmail });
+  if (!parsed.success) return { ok: false as const, code: "invalid_email" as const };
+  const locale = await getLocale();
+  try {
+    await requestClientPortalLink(getDb(), parsed.data.email, locale, await requestMeta());
+    return { ok: true as const };
+  } catch {
+    return { ok: false as const, code: "failed" as const };
+  }
+}
+
+export async function loadClientPortalAction(rawToken: string) {
+  if (!z.string().min(16).max(128).safeParse(rawToken).success) return null;
+  const locale = await getLocale();
+  try {
+    return await loadClientPortal(getDb(), rawToken, locale);
+  } catch {
+    return null;
+  }
+}
+
+export async function openContractFromPortalAction(rawToken: string, bookingId: string) {
+  if (!z.string().min(16).max(128).safeParse(rawToken).success || !z.uuid().safeParse(bookingId).success) {
+    return { ok: false as const, code: "forbidden" as const };
+  }
+  try {
+    return await issueContractLinkFromPortal(getDb(), rawToken, bookingId);
+  } catch {
+    return { ok: false as const, code: "failed" as const };
+  }
+}
+
+export async function withdrawWaitlistFromPortalAction(rawToken: string, entryId: string) {
+  if (!z.string().min(16).max(128).safeParse(rawToken).success || !z.uuid().safeParse(entryId).success) {
+    return { ok: false as const, code: "forbidden" as const };
+  }
+  try {
+    const result = await withdrawWaitlistFromPortal(getDb(), rawToken, entryId, await requestMeta());
+    if (result.ok) revalidateBookingViews();
+    return result;
+  } catch {
+    return { ok: false as const, code: "failed" as const };
+  }
+}
+
+export async function joinWaitlistAction(raw: unknown) {
+  const parsed = waitlistJoinSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false as const, code: "invalid_input" as const };
+  try {
+    const result = await joinWaitlist(getDb(), parsed.data, await requestMeta());
+    if (result.ok) revalidateBookingViews();
+    return result;
+  } catch {
+    return { ok: false as const, code: "failed" as const };
+  }
+}
+
+export async function inspectWaitlistVerifyAction(rawToken: string) {
+  if (!z.string().min(16).max(128).safeParse(rawToken).success) return null;
+  try {
+    return await inspectWaitlistVerifyToken(getDb(), rawToken);
+  } catch {
+    return null;
+  }
+}
+
+export async function verifyWaitlistAction(rawToken: string) {
+  if (!z.string().min(16).max(128).safeParse(rawToken).success) {
+    return { ok: false as const, code: "not_found" as const };
+  }
+  try {
+    const result = await verifyWaitlistEntry(getDb(), rawToken, await requestMeta());
+    if (result.ok) revalidateBookingViews();
+    return result;
+  } catch {
+    return { ok: false as const, code: "failed" as const };
+  }
+}
+
+export async function inspectWaitlistWithdrawAction(rawToken: string) {
+  if (!z.string().min(16).max(128).safeParse(rawToken).success) return null;
+  try {
+    return await inspectWaitlistWithdrawToken(getDb(), rawToken);
+  } catch {
+    return null;
+  }
+}
+
+export async function withdrawWaitlistAction(rawToken: string) {
+  if (!z.string().min(16).max(128).safeParse(rawToken).success) {
+    return { ok: false as const, code: "not_found" as const };
+  }
+  try {
+    const result = await withdrawWaitlistEntry(getDb(), { withdrawToken: rawToken }, await requestMeta());
+    if (result.ok) revalidateBookingViews();
+    return result;
+  } catch {
+    return { ok: false as const, code: "failed" as const };
+  }
+}
+
+export async function inspectWaitlistClaimAction(rawToken: string) {
+  if (!z.string().min(16).max(128).safeParse(rawToken).success) return null;
+  try {
+    return await inspectWaitlistClaimToken(getDb(), rawToken);
+  } catch {
+    return null;
+  }
+}
+
+export async function claimWaitlistOfferAction(rawToken: string, rawInput: unknown) {
+  if (!z.string().min(16).max(128).safeParse(rawToken).success) {
+    return { ok: false as const, code: "not_found" as const };
+  }
+  const parsed = waitlistClaimSchema.safeParse(rawInput);
+  if (!parsed.success) return { ok: false as const, code: "invalid_input" as const };
+  try {
+    const result = await claimWaitlistOffer(getDb(), rawToken, parsed.data, await requestMeta());
+    if (result.ok) revalidateBookingViews();
+    return result;
+  } catch {
+    return { ok: false as const, code: "failed" as const };
+  }
+}
+
+export async function overrideWaitlistAction(entryId: string, rawInput: unknown) {
+  const actor = await getActor();
+  if (!actor || !z.uuid().safeParse(entryId).success) {
+    return { ok: false as const, code: "forbidden" as const };
+  }
+  const parsed = waitlistOverrideSchema.safeParse(rawInput);
+  if (!parsed.success) return { ok: false as const, code: "invalid_input" as const };
+  try {
+    const result = await overrideWaitlistPromotion(getDb(), entryId, actor, parsed.data.reason, await requestMeta());
     if (result.ok) revalidateBookingViews();
     return result;
   } catch {

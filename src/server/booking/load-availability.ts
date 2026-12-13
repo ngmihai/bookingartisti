@@ -5,7 +5,7 @@ import { artistScope, type Actor } from "../artists";
 import type { Database } from "../db";
 import {
   artists, artistSettings, availabilityRules, bookings, bookingSlots, dateOverrideIntervals,
-  dateOverrides, globalSettings, holds,
+  dateOverrides, globalSettings, holds, waitlistEntries,
 } from "../db/schema";
 import { dayAvailability, resolveSchedule, type Schedule, type Slot } from "./availability";
 import { eventDateAt, eventDateSchema, localDateAt } from "./event-day";
@@ -78,13 +78,17 @@ export async function loadAvailability(
   const end = new Date(day.end + afterMs).toISOString();
   const slots = schedule.windows.length ? await db.select({
     status: bookingSlots.status, city: bookings.locationCity, expiresAt: holds.expiresAt,
+    isWaitlistOffer: bookingSlots.isWaitlistOffer,
     blockedRange: bounds(bookingSlots.blockedRange), eventRange: bounds(bookingSlots.eventRange),
   }).from(bookingSlots)
     .innerJoin(bookings, eq(bookings.id, bookingSlots.bookingId))
     .leftJoin(holds, and(eq(holds.bookingId, bookingSlots.bookingId), isNull(holds.releasedAt)))
     .where(and(
       eq(bookingSlots.artistId, artistId),
-      inArray(bookingSlots.status, ["inquiry", "held", "contract_signed", "confirmed"]),
+      or(
+        inArray(bookingSlots.status, ["inquiry", "held", "contract_signed", "confirmed"]),
+        and(eq(bookingSlots.status, "draft"), eq(bookingSlots.isWaitlistOffer, true)),
+      ),
       or(eq(bookingSlots.status, "confirmed"), isNotNull(holds.id)),
       sql`${bookingSlots.blockedRange} && tstzrange(${start}::timestamptz, ${end}::timestamptz, '[)')`,
     )) : [];
@@ -111,12 +115,14 @@ export async function loadMonthAvailability(
   const [artist] = await db.select({
     id: artists.id,
     showGigCity: artistSettings.showGigCity,
+    waitlistEnabled: artistSettings.waitlistEnabled,
     global: {
       dayCutoff: globalSettings.dayCutoff, minGigMinutes: globalSettings.minGigMinutes,
       bufferBeforeMin: globalSettings.bufferBeforeMin, bufferAfterMin: globalSettings.bufferAfterMin,
       travelBufferMin: globalSettings.travelBufferMin, slotStepMinutes: globalSettings.slotStepMinutes,
     },
     settings: {
+      artistId: artistSettings.artistId,
       dayCutoff: artistSettings.dayCutoff, minGigMinutes: artistSettings.minGigMinutes,
       leadTimeDays: artistSettings.leadTimeDays, maxAdvanceDays: artistSettings.maxAdvanceDays,
       bufferBeforeMin: artistSettings.bufferBeforeMin, bufferAfterMin: artistSettings.bufferAfterMin,
@@ -171,29 +177,60 @@ export async function loadMonthAvailability(
   });
 
   const hasOpenWindow = schedules.some(({ schedule }) => schedule.windows.length > 0);
-  const slots = hasOpenWindow ? await (() => {
-    const windowStart = Math.min(...schedules.map(({ schedule }) => schedule.day.start - schedule.beforeMs));
-    const windowEnd = Math.max(...schedules.map(({ schedule }) => schedule.day.end + schedule.afterMs));
-    return db.select({
-      status: bookingSlots.status, city: bookings.locationCity, expiresAt: holds.expiresAt,
-      blockedRange: bounds(bookingSlots.blockedRange), eventRange: bounds(bookingSlots.eventRange),
-    }).from(bookingSlots)
-      .innerJoin(bookings, eq(bookings.id, bookingSlots.bookingId))
-      .leftJoin(holds, and(eq(holds.bookingId, bookingSlots.bookingId), isNull(holds.releasedAt)))
-      .where(and(
-        eq(bookingSlots.artistId, artist.id),
-        inArray(bookingSlots.status, ["inquiry", "held", "contract_signed", "confirmed"]),
-        or(eq(bookingSlots.status, "confirmed"), isNotNull(holds.id)),
-        sql`${bookingSlots.blockedRange} && tstzrange(${new Date(windowStart).toISOString()}::timestamptz, ${new Date(windowEnd).toISOString()}::timestamptz, '[)')`,
-      ));
-  })() : [];
+  const [slots, waitlistRows] = await Promise.all([
+    hasOpenWindow ? (() => {
+      const windowStart = Math.min(...schedules.map(({ schedule }) => schedule.day.start - schedule.beforeMs));
+      const windowEnd = Math.max(...schedules.map(({ schedule }) => schedule.day.end + schedule.afterMs));
+      return db.select({
+        status: bookingSlots.status, city: bookings.locationCity, expiresAt: holds.expiresAt,
+        isWaitlistOffer: bookingSlots.isWaitlistOffer,
+        blockedRange: bounds(bookingSlots.blockedRange), eventRange: bounds(bookingSlots.eventRange),
+      }).from(bookingSlots)
+        .innerJoin(bookings, eq(bookings.id, bookingSlots.bookingId))
+        .leftJoin(holds, and(eq(holds.bookingId, bookingSlots.bookingId), isNull(holds.releasedAt)))
+        .where(and(
+          eq(bookingSlots.artistId, artist.id),
+          or(
+            inArray(bookingSlots.status, ["inquiry", "held", "contract_signed", "confirmed"]),
+            and(eq(bookingSlots.status, "draft"), eq(bookingSlots.isWaitlistOffer, true)),
+          ),
+          or(eq(bookingSlots.status, "confirmed"), isNotNull(holds.id)),
+          sql`${bookingSlots.blockedRange} && tstzrange(${new Date(windowStart).toISOString()}::timestamptz, ${new Date(windowEnd).toISOString()}::timestamptz, '[)')`,
+        ));
+    })() : Promise.resolve([]),
+    db.select({
+      eventDate: waitlistEntries.eventDate,
+      count: sql<number>`count(*)::int`,
+    }).from(waitlistEntries).where(and(
+      eq(waitlistEntries.artistId, artist.id),
+      inArray(waitlistEntries.status, ["waiting", "offered"]),
+      isNotNull(waitlistEntries.emailVerifiedAt),
+      gte(waitlistEntries.eventDate, first.toString()),
+      lte(waitlistEntries.eventDate, last.toString()),
+    )).groupBy(waitlistEntries.eventDate),
+  ]);
 
+  const queueByDate = new Map(waitlistRows.map((row) => [row.eventDate, row.count]));
   const blocks: Slot[] = slots.map((slot) => ({ ...slot, expiresAt: slot.expiresAt?.getTime() }));
   const days = schedules.map(({ date, schedule }) => {
     const result = dayAvailability(schedule, blocks);
     const cities = result.status === "partial" && artist.showGigCity !== false
       ? gigCities(blocks, schedule.day, schedule.windows) : [];
-    return { date, status: result.status, free: result.free, cities };
+    const futureWindows = schedule.windows
+      .map((w) => ({ start: Math.max(w.start, now), end: w.end }))
+      .filter((w) => w.end - w.start >= schedule.minGigMinutes * 60_000);
+    const hasConfirmedBlock = blocks.some(
+      (b) => b.status === "confirmed" && schedule.windows.some((w) => overlaps(b.blockedRange, w)),
+    );
+    return {
+      date,
+      status: result.status,
+      free: result.free,
+      cities,
+      openWindows: futureWindows,
+      hasConfirmedBlock,
+      queueCount: queueByDate.get(date) ?? 0,
+    };
   });
 
   const today = eventDateAt(now, {
@@ -207,6 +244,7 @@ export async function loadMonthAvailability(
     today,
     minGigMinutes: schedules[0].schedule.minGigMinutes,
     slotStepMinutes: schedules[0].schedule.slotStepMinutes,
+    waitlistEnabled: artist.waitlistEnabled !== false,
     days,
   };
 }

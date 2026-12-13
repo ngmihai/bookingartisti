@@ -57,6 +57,13 @@
       "when": 1797158480685,
       "tag": "0007_booking_reference_data",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797160853485,
+      "tag": "0008_m6_waitlist_notifications",
+      "breakpoints": true
     }
   ]
 }

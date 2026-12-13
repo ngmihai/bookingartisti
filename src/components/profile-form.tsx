@@ -147,11 +147,30 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
               ))}
             </div>
           </fieldset>
-          <label className="genre w-fit">
-            <input type="hidden" name="showGigCity" value="0" />
-            <input type="checkbox" name="showGigCity" value="1" defaultChecked={profile.showGigCity} />
-            {t("showGigCity")}
-          </label>
+          <section className="grid gap-3">
+            <h2>{t("notifications")}</h2>
+            <label className="genre w-fit">
+              <input type="hidden" name="showGigCity" value="0" />
+              <input type="checkbox" name="showGigCity" value="1" defaultChecked={profile.showGigCity} />
+              {t("showGigCity")}
+            </label>
+            <label className="genre w-fit">
+              <input type="hidden" name="notifyEmail" value="0" />
+              <input type="checkbox" name="notifyEmail" value="1" defaultChecked={profile.notifyEmail} />
+              {t("notifyEmail")}
+            </label>
+            <label className="genre w-fit">
+              <input type="hidden" name="notifyWhatsapp" value="0" />
+              <input type="checkbox" name="notifyWhatsapp" value="1" defaultChecked={profile.notifyWhatsapp} />
+              {t("notifyWhatsapp")}
+            </label>
+            <p className="text-sm text-muted">{t("notifyWhatsappHint")}</p>
+            <label className="genre w-fit">
+              <input type="hidden" name="waitlistEnabled" value="0" />
+              <input type="checkbox" name="waitlistEnabled" value="1" defaultChecked={profile.waitlistEnabled} />
+              {t("waitlistEnabled")}
+            </label>
+          </section>
           <section>
             <h2>{t("links")}</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">

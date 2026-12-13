@@ -47,16 +47,22 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
           <p className="description mt-6 max-w-[22em] leading-relaxed text-pretty text-muted sm:mt-8">
             {t("description")}
           </p>
-          <a className="mt-8 inline-block font-bold underline decoration-accent decoration-2 underline-offset-4"
-            href={getPathname({ locale, href: "/artists" })}>
-            {t("browse")}
-          </a>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-4 lg:justify-start">
+            <a className="primary inline-flex items-center gap-2"
+              href={getPathname({ locale, href: "/artists" })}>
+              {t("browse")} <span aria-hidden="true">→</span>
+            </a>
+            <a className="month-link inline-flex min-h-11 items-center"
+              href={getPathname({ locale, href: "/my-bookings" })}>
+              {t("myBookings")}
+            </a>
+          </div>
         </div>
         <Record brand={t("brand")} />
       </main>
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-rule py-6 text-sm font-medium text-muted sm:py-8">
         <span>{t("copyright", { year: format.dateTime(new Date(), { year: "numeric" }) })}</span>
-        <a className="font-bold text-ink hover:underline" href={getPathname({ locale, href: actor ? "/dashboard" : "/login" })}>
+        <a className="inline-flex min-h-11 items-center font-bold text-ink hover:underline" href={getPathname({ locale, href: actor ? "/dashboard" : "/login" })}>
           {t(actor ? "dashboard" : "access")} <span aria-hidden="true">↗</span>
         </a>
         <span className="hidden items-center gap-2 sm:flex">

@@ -60,7 +60,7 @@ export default async function ArtistPage({ params, searchParams }: PageProps<"/[
 
   return (
     <>
-      <Link className="text-link inline-flex items-center gap-1.5 text-muted hover:text-ink" href="/artists">
+      <Link className="text-link inline-flex min-h-11 items-center gap-1.5 text-muted hover:text-ink" href="/artists">
         <span aria-hidden="true">←</span> {t("title")}
       </Link>
       <header className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-7">
@@ -99,6 +99,7 @@ export default async function ArtistPage({ params, searchParams }: PageProps<"/[
       <div className="mt-12 border-t border-rule pt-10 sm:mt-14">
         <AvailabilityCalendar
           slug={slug}
+          artistName={artist.displayName}
           month={calendar.month}
           today={calendar.today}
           days={calendar.days}
@@ -107,6 +108,7 @@ export default async function ArtistPage({ params, searchParams }: PageProps<"/[
           previousMonth={previousMonth}
           nextMonth={nextMonth}
           eventTypes={eventTypes}
+          waitlistEnabled={calendar.waitlistEnabled}
           turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? ""}
         />
       </div>

@@ -17,6 +17,8 @@ export async function loadProfile(db: Reader, actor: Actor, id: string, locale: 
     id: artists.id, displayName: artists.displayName, slug: artists.slug, baseCity: artists.baseCity,
     whatsappPhone: artists.whatsappPhone, isPublic: artists.isPublic, revision: artists.profileRevision,
     photoId: artistMedia.id, altText: artistMedia.altText, showGigCity: artistSettings.showGigCity,
+    notifyEmail: artistSettings.notifyEmail, notifyWhatsapp: artistSettings.notifyWhatsapp,
+    waitlistEnabled: artistSettings.waitlistEnabled,
   }).from(artists).leftJoin(artistMedia, and(
     eq(artists.profileImageId, artistMedia.id), eq(artists.id, artistMedia.artistId),
   )).leftJoin(artistSettings, eq(artistSettings.artistId, artists.id)).where(artistScope(actor, id));
@@ -36,6 +38,9 @@ export async function loadProfile(db: Reader, actor: Actor, id: string, locale: 
   return {
     ...artist,
     showGigCity: artist.showGigCity ?? true,
+    notifyEmail: artist.notifyEmail ?? true,
+    notifyWhatsapp: artist.notifyWhatsapp ?? true,
+    waitlistEnabled: artist.waitlistEnabled ?? true,
     bioRo: translations.find((row) => row.locale === "ro")?.bio ?? "",
     bioEn: translations.find((row) => row.locale === "en")?.bio ?? "",
     links,
@@ -120,7 +125,12 @@ export async function saveProfile(
         artistId: id, kind, url: input[kind], sort,
       }));
       if (links.length) await tx.insert(artistLinks).values(links);
-      await tx.update(artistSettings).set({ showGigCity: input.showGigCity }).where(eq(artistSettings.artistId, id));
+      await tx.update(artistSettings).set({
+        showGigCity: input.showGigCity,
+        notifyEmail: input.notifyEmail,
+        notifyWhatsapp: input.notifyWhatsapp,
+        waitlistEnabled: input.waitlistEnabled,
+      }).where(eq(artistSettings.artistId, id));
       return true;
     });
     if (!saved) {

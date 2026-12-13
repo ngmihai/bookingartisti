@@ -55,6 +55,35 @@ export const markAvansPaidSchema = z.object({
   providerRef: z.string().trim().max(120).default(""),
 });
 
+export const waitlistJoinSchema = z.object({
+  artistSlug: z.string().trim().min(1).max(80),
+  slot: slotInputSchema,
+  clientName: z.string().trim().min(2).max(120),
+  clientEmail: emailSchema,
+  clientPhone: z.string().trim().min(7).max(32).regex(/^[+0-9()\s.-]+$/),
+  locale: z.enum(["ro", "en"]),
+  turnstileToken: z.string().trim().max(4096).optional(),
+});
+
+export type WaitlistJoinInput = z.infer<typeof waitlistJoinSchema>;
+
+export const waitlistClaimSchema = z.object({
+  eventTypeId: z.uuid(),
+  locationCity: z.string().trim().min(2).max(120),
+  locationVenue: z.string().trim().max(200).default(""),
+  message: z.string().trim().max(2000).default(""),
+});
+
+export type WaitlistClaimInput = z.infer<typeof waitlistClaimSchema>;
+
+export const waitlistOverrideSchema = z.object({
+  reason: z.string().trim().min(3).max(500),
+});
+
+export const clientLookupSchema = z.object({
+  email: emailSchema,
+});
+
 export const contractFieldSpecSchema = z.object({
   key: z.string().min(1).max(64).regex(/^[a-z0-9_]+$/),
   type: z.enum(["text", "email", "tel", "date", "textarea"]),

@@ -40,6 +40,7 @@ export type Slot = {
   blockedRange: Interval;
   city: string;
   expiresAt?: number | null;
+  isWaitlistOffer?: boolean;
 };
 
 function weeklyWindows(date: Temporal.PlainDate, day: Interval, rules: readonly WeeklyRule[]) {
@@ -113,7 +114,9 @@ export function dayAvailability(schedule: ReturnType<typeof resolveSchedule>, sl
   for (const slot of slots) {
     const hard = slot.status === "confirmed";
     if (!hard) {
-      if (!["inquiry", "held", "contract_signed"].includes(slot.status)) continue;
+      const softStatus = ["inquiry", "held", "contract_signed"].includes(slot.status)
+        || (slot.status === "draft" && Boolean(slot.isWaitlistOffer));
+      if (!softStatus) continue;
       if (slot.expiresAt != null && slot.expiresAt <= schedule.now) continue;
     }
     const transfer = destination && destination !== cityKey(slot.city) && overlaps(slot.eventRange, schedule.day)

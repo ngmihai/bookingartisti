@@ -1,10 +1,11 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Locale } from "next-intl";
 import type { Actor } from "../artists";
-import type { Database } from "../db";
-import { artists, auditLog, bookings, bookingSlots, holds, payments, users } from "../db/schema";
+import { artists, artistSettings, auditLog, bookings, bookingSlots, holds, payments, users } from "../db/schema";
 import { dispatchOutbox, queueNotification } from "./notifications";
+import { type DbOrTx, queueBookingExpiredEmail } from "./helpers";
 import { dashboardBookingUrl } from "./urls";
+import { promoteWaitlist } from "./waitlist";
 import { formatSlotSummary } from "./whatsapp";
 
 export interface Money {
@@ -73,8 +74,6 @@ export type MarkAvansPaidResult =
   | { ok: true; bookingId: string; paymentId: string }
   | { ok: false; code: "forbidden" | "not_found" | "expired" | "already_confirmed" | "invalid_state" };
 
-type DbOrTx = Pick<Database, "select" | "insert" | "update" | "delete" | "transaction">;
-
 // The ONLY place a booking transitions from contract_signed to confirmed.
 export async function markAvansPaid(
   db: DbOrTx,
@@ -88,6 +87,7 @@ export async function markAvansPaid(
   const nowDate = new Date(now);
   const requestId = source.requestId ?? crypto.randomUUID();
   const outboxIds: string[] = [];
+  let expiredArtistId: string | null = null;
 
   const result = await db.transaction(async (tx): Promise<MarkAvansPaidResult> => {
     const [row] = await tx.select({
@@ -98,6 +98,7 @@ export async function markAvansPaid(
       artistName: artists.displayName,
       artistEmail: users.email,
       artistLocale: users.locale,
+      notifyEmail: artistSettings.notifyEmail,
       clientName: bookings.clientName,
       clientEmail: bookings.clientEmail,
       clientLocale: bookings.clientLocale,
@@ -108,6 +109,7 @@ export async function markAvansPaid(
     }).from(bookings)
       .innerJoin(artists, eq(artists.id, bookings.artistId))
       .innerJoin(users, eq(users.id, artists.userId))
+      .leftJoin(artistSettings, eq(artistSettings.artistId, artists.id))
       .where(eq(bookings.id, bookingId))
       .for("update", { of: bookings });
 
@@ -135,6 +137,16 @@ export async function markAvansPaid(
         requestId,
         ip: source.ip ?? null,
       });
+      const expiredMail = await queueBookingExpiredEmail(tx, {
+        bookingId,
+        reference: row.reference,
+        artistName: row.artistName,
+        clientEmail: row.clientEmail,
+        clientLocale: row.clientLocale,
+        previousStatus: row.status,
+      });
+      if (expiredMail) outboxIds.push(expiredMail);
+      expiredArtistId = row.artistId;
       return { ok: false, code: "expired" };
     }
 
@@ -215,36 +227,41 @@ export async function markAvansPaid(
     });
     if (clientNotice) outboxIds.push(clientNotice);
 
-    const artistNotice = await queueNotification(tx, {
-      kind: "booking_confirmed_artist",
-      to: row.artistEmail,
-      locale: row.artistLocale,
-      dedupeKey: `confirmed:artist:${bookingId}:${payment.id}`,
-      payload: row.artistLocale === "en" ? {
-        subject: `Booking confirmed (${row.reference})`,
-        heading: `Deposit paid — booking ${row.reference} confirmed`,
-        paragraphs: [
-          `The deposit for ${row.reference} has been marked paid.`,
-          `City: ${row.locationCity}\nSchedule (Romania time):\n${artistSchedule}`,
-        ],
-        links: [{ label: "Open booking in dashboard", url: dashboardUrl }],
-      } : {
-        subject: `Rezervare confirmată (${row.reference})`,
-        heading: `Avans înregistrat — rezervarea ${row.reference} este confirmată`,
-        paragraphs: [
-          `Avansul pentru rezervarea ${row.reference} a fost marcat ca achitat.`,
-          `Oraș: ${row.locationCity}\nProgram (ora României):\n${artistSchedule}`,
-        ],
-        links: [{ label: "Deschide rezervarea în panou", url: dashboardUrl }],
-      },
-    });
-    if (artistNotice) outboxIds.push(artistNotice);
+    if (row.notifyEmail !== false) {
+      const artistNotice = await queueNotification(tx, {
+        kind: "booking_confirmed_artist",
+        to: row.artistEmail,
+        locale: row.artistLocale,
+        dedupeKey: `confirmed:artist:${bookingId}:${payment.id}`,
+        payload: row.artistLocale === "en" ? {
+          subject: `Booking confirmed (${row.reference})`,
+          heading: `Deposit paid — booking ${row.reference} confirmed`,
+          paragraphs: [
+            `The deposit for ${row.reference} has been marked paid.`,
+            `City: ${row.locationCity}\nSchedule (Romania time):\n${artistSchedule}`,
+          ],
+          links: [{ label: "Open booking in dashboard", url: dashboardUrl }],
+        } : {
+          subject: `Rezervare confirmată (${row.reference})`,
+          heading: `Avans înregistrat — rezervarea ${row.reference} este confirmată`,
+          paragraphs: [
+            `Avansul pentru rezervarea ${row.reference} a fost marcat ca achitat.`,
+            `Oraș: ${row.locationCity}\nProgram (ora României):\n${artistSchedule}`,
+          ],
+          links: [{ label: "Deschide rezervarea în panou", url: dashboardUrl }],
+        },
+      });
+      if (artistNotice) outboxIds.push(artistNotice);
+    }
 
     return { ok: true, bookingId, paymentId: payment.id };
   });
 
-  if (result.ok && outboxIds.length) {
+  if (outboxIds.length) {
     await dispatchOutbox(db, outboxIds);
+  }
+  if (expiredArtistId) {
+    await promoteWaitlist(db, expiredArtistId, { now, requestId, ip: source.ip });
   }
   return result;
 }

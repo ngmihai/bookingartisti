@@ -164,6 +164,8 @@ export const artistSettings = pgTable("artist_settings", {
   maxAdvanceDays: integer("max_advance_days"),
   waitlistEnabled: boolean("waitlist_enabled").notNull().default(true),
   showGigCity: boolean("show_gig_city").notNull().default(true),
+  notifyEmail: boolean("notify_email").notNull().default(true),
+  notifyWhatsapp: boolean("notify_whatsapp").notNull().default(true),
   inquiryMode: inquiryMode("inquiry_mode"),
   icsTokenHash: text("ics_token_hash").unique(),
 });
@@ -232,6 +234,7 @@ export const bookingSlots = pgTable("booking_slots", {
   eventRange: timeRange("event_range").notNull(),
   blockedRange: timeRange("blocked_range").notNull(),
   status: bookingStatus().notNull(),
+  isWaitlistOffer: boolean("is_waitlist_offer").notNull().default(false),
 }, (t) => [
   // A slot cannot silently bypass the exclusion constraint by drifting from its header.
   foreignKey({
@@ -287,7 +290,19 @@ export const waitlistEntries = pgTable("waitlist_entries", {
   claimExpiresAt: instant(),
   claimTokenHash: text("claim_token_hash").unique(),
   emailVerifiedAt: instant(),
+  verifyTokenHash: text("verify_token_hash").unique(),
+  verifyExpiresAt: instant(),
+  withdrawTokenHash: text("withdraw_token_hash").unique(),
+  offerBookingId: uuid("offer_booking_id").references(() => bookings.id),
 });
+
+export const clientPortalTokens = pgTable("client_portal_tokens", {
+  id: id(),
+  email: text().notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: instant().notNull(),
+  createdAt: instant().notNull().defaultNow(),
+}, (t) => [index("client_portal_tokens_email_created").on(t.email, t.createdAt)]);
 
 export const contractTemplates = pgTable("contract_templates", {
   id: id(),

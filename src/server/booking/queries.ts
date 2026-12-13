@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Locale } from "next-intl";
 import { parseFieldSchema } from "../../booking-schema";
 import type { Actor } from "../artists";
 import type { Database } from "../db";
 import {
   artists,
+  artistSettings,
   auditLog,
   bookingActionTokens,
   bookings,
@@ -16,6 +17,7 @@ import {
   eventTypeTranslations,
   holds,
   payments,
+  waitlistEntries,
 } from "../db/schema";
 import { decryptSensitive, hashToken, signContractDownload } from "./crypto";
 import { manualPaymentProvider } from "./payments";
@@ -100,6 +102,7 @@ export async function loadShareView(
     artistName: artists.displayName,
     artistSlug: artists.slug,
     whatsappPhone: artists.whatsappPhone,
+    notifyWhatsapp: artistSettings.notifyWhatsapp,
     locationCity: bookings.locationCity,
     eventTypeId: bookings.eventTypeId,
     status: bookings.status,
@@ -108,6 +111,7 @@ export async function loadShareView(
     holdExpiresAt: holds.expiresAt,
   }).from(bookings)
     .innerJoin(artists, eq(artists.id, bookings.artistId))
+    .leftJoin(artistSettings, eq(artistSettings.artistId, artists.id))
     .leftJoin(holds, and(eq(holds.bookingId, bookings.id), isNull(holds.releasedAt)))
     .where(eq(bookings.id, tok.bookingId));
 
@@ -129,7 +133,7 @@ export async function loadShareView(
   const eventType = preferred(eventTypeRows, locale)?.label ?? "";
   const shareUrl = bookingShareUrl(locale, rawToken);
 
-  const whatsappUrl = status === "inquiry"
+  const whatsappUrl = status === "inquiry" && row.notifyWhatsapp !== false
     ? buildWhatsAppUrl(
       row.whatsappPhone,
       buildInquiryWhatsAppMessage({
@@ -333,6 +337,7 @@ export async function listDashboardBookings(
   now = Date.now(),
 ) {
   const scope = actor.role === "admin" ? undefined : eq(artists.userId, actor.id);
+  const notDraft = ne(bookings.status, "draft");
   const rows = await db.select({
     id: bookings.id,
     reference: bookings.reference,
@@ -345,14 +350,20 @@ export async function listDashboardBookings(
     details: bookings.details,
     inquirySentAt: bookings.inquirySentAt,
     holdExpiresAt: holds.expiresAt,
+    waitlistOfferStatus: waitlistEntries.status,
   }).from(bookings)
     .innerJoin(artists, eq(artists.id, bookings.artistId))
     .leftJoin(holds, and(eq(holds.bookingId, bookings.id), isNull(holds.releasedAt)))
-    .where(scope)
+    .leftJoin(waitlistEntries, eq(waitlistEntries.offerBookingId, bookings.id))
+    .where(scope ? and(scope, notDraft) : notDraft)
     .orderBy(desc(bookings.inquirySentAt), asc(bookings.eventDate));
 
-  if (!rows.length) return [];
-  const ids = rows.map((r) => r.id);
+  // Hide unclaimed waitlist offer reservation stubs (offered/lapsed/withdrawn).
+  const visibleRows = rows.filter(
+    (r) => !r.waitlistOfferStatus || r.waitlistOfferStatus === "claimed",
+  );
+  if (!visibleRows.length) return [];
+  const ids = visibleRows.map((r) => r.id);
   const [slotRows, contractRows, paymentRows] = await Promise.all([
     db.select({
       bookingId: bookingSlots.bookingId,
@@ -367,7 +378,7 @@ export async function listDashboardBookings(
   const signedSet = new Set(contractRows.map((c) => c.bookingId));
   const paidSet = new Set(paymentRows.filter((p) => p.status === "paid").map((p) => p.bookingId));
 
-  return rows.map((row) => {
+  return visibleRows.map((row) => {
     const status = effectiveStatus(row.status, row.holdExpiresAt, now);
     const details = readDetails(row.details);
     return {

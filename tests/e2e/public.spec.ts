@@ -99,7 +99,8 @@ test("visitors can browse published artists, partial gig cities, pending days an
     await expect(page.getByAltText(altText)).toHaveJSProperty("complete", true);
     const pendingDay = String(Number(tomorrow.slice(8)));
     await page.getByRole("button", { name: new RegExp(`^${pendingDay} În așteptare$`) }).click();
-    await expect(page.getByText("Lista de așteptare va fi disponibilă")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Intră pe lista de așteptare" })).toBeVisible();
+    await expect(page.getByText("Ești primul pe lista de așteptare")).toBeVisible();
 
     // Browse demo-orbita calendar, legend, timezone, partial day and cross-month selection persistence.
     await page.goto(`/artisti/demo-orbita?month=${live.event_date.slice(0, 7)}`);

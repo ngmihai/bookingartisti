@@ -72,7 +72,8 @@ export default async function ArtistsPage({ params, searchParams }: PageProps<"/
             <li key={artist.id}>
               <Link className="artist-card" href={{ pathname: "/artists/[slug]", params: { slug: artist.slug } }}>
                 <ArtistAvatar photoId={artist.photoId} alt={artist.altText} displayName={artist.displayName}
-                  size={96} className="size-24 shrink-0 rounded-xl object-cover" monogramClassName="monogram size-24 text-3xl" />
+                  size={96} className="size-16 shrink-0 rounded-xl object-cover sm:size-24"
+                  monogramClassName="monogram size-16 text-2xl sm:size-24 sm:text-3xl" />
                 <span className="min-w-0">
                   <strong className="block text-2xl tracking-tight">{artist.displayName}</strong>
                   {artist.baseCity && <span className="mt-1 block text-muted">{t("based", { city: artist.baseCity })}</span>}

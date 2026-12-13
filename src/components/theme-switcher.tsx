@@ -29,7 +29,7 @@ export function ThemeSwitcher({ signedIn = false }: { signedIn?: boolean }) {
   const mounted = useSyncExternalStore(subscribe, () => true, () => false);
 
   return (
-    <div role="group" aria-label={t("label")} className="relative flex rounded-full bg-control p-1">
+    <div role="group" aria-label={t("label")} className="relative flex shrink-0 rounded-full bg-control p-1">
       {(["light", "dark", "system"] as const).map((key) => (
         <button
           key={key}
