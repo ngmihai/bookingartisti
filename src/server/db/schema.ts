@@ -1,0 +1,313 @@
+import { sql } from "drizzle-orm";
+import {
+  type AnyPgColumn, boolean, check, customType, date, foreignKey, index, inet,
+  integer, jsonb, pgEnum, pgTable, primaryKey, text, time, timestamp, unique,
+  uniqueIndex, uuid,
+} from "drizzle-orm/pg-core";
+
+const id = () => uuid().defaultRandom().primaryKey();
+const instant = () => timestamp({ withTimezone: true });
+const timeRange = customType<{ data: string }>({ dataType: () => "tstzrange" });
+
+export const locale = pgEnum("locale", ["ro", "en"]);
+export const role = pgEnum("role", ["admin", "artist"]);
+export const theme = pgEnum("theme", ["system", "light", "dark"]);
+export const bookingStatus = pgEnum("booking_status", [
+  "draft", "inquiry", "held", "contract_signed", "confirmed",
+  "completed", "expired", "declined", "cancelled",
+]);
+export const holdKind = pgEnum("hold_kind", ["inquiry", "client", "waitlist_offer"]);
+export const inquiryMode = pgEnum("inquiry_mode", ["exclusive", "multi"]);
+
+export const users = pgTable("users", {
+  id: id(),
+  email: text().unique().notNull(),
+  name: text().notNull(),
+  role: role().notNull(),
+  locale: locale().notNull().default("ro"),
+  themePreference: theme("theme_preference").notNull().default("system"),
+  status: text().notNull(),
+});
+
+export const artists = pgTable("artists", {
+  id: id(),
+  userId: uuid("user_id").notNull().unique().references(() => users.id),
+  slug: text().notNull().unique(),
+  displayName: text("display_name").notNull(),
+  isPublic: boolean("is_public").notNull().default(false),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  profileImageId: uuid("profile_image_id").references((): AnyPgColumn => artistMedia.id),
+  baseCity: text("base_city"),
+  whatsappPhone: text("whatsapp_phone"),
+});
+
+const artistId = () => uuid("artist_id").notNull().references(() => artists.id);
+
+export const artistTranslations = pgTable("artist_translations", {
+  artistId: artistId(),
+  locale: locale().notNull(),
+  bio: text(),
+  tagline: text(),
+  seoTitle: text("seo_title"),
+  seoDescription: text("seo_description"),
+}, (t) => [primaryKey({ columns: [t.artistId, t.locale] })]);
+
+export const artistMedia = pgTable("artist_media", {
+  id: id(),
+  artistId: artistId(),
+  kind: text({ enum: ["profile", "gallery", "video_link"] }).notNull(),
+  storageKey: text("storage_key"),
+  url: text(),
+  width: integer(),
+  height: integer(),
+  altText: text("alt_text"),
+  sort: integer().notNull().default(0),
+  isPublic: boolean("is_public").notNull().default(false),
+});
+
+export const artistLinks = pgTable("artist_links", {
+  id: id(),
+  artistId: artistId(),
+  kind: text({ enum: ["instagram", "youtube", "spotify", "website", "other"] }).notNull(),
+  url: text().notNull(),
+  sort: integer().notNull().default(0),
+});
+
+export const genres = pgTable("genres", { id: id(), key: text().notNull().unique() });
+export const artistGenres = pgTable("artist_genres", {
+  artistId: artistId(),
+  genreId: uuid("genre_id").notNull().references(() => genres.id),
+}, (t) => [primaryKey({ columns: [t.artistId, t.genreId] })]);
+export const genreTranslations = pgTable("genre_translations", {
+  genreId: uuid("genre_id").notNull().references(() => genres.id),
+  locale: locale().notNull(),
+  label: text().notNull(),
+}, (t) => [primaryKey({ columns: [t.genreId, t.locale] })]);
+
+export const eventTypes = pgTable("event_types", { id: id(), key: text().notNull().unique() });
+export const eventTypeTranslations = pgTable("event_type_translations", {
+  eventTypeId: uuid("event_type_id").notNull().references(() => eventTypes.id),
+  locale: locale().notNull(),
+  label: text().notNull(),
+}, (t) => [primaryKey({ columns: [t.eventTypeId, t.locale] })]);
+
+export const globalSettings = pgTable("global_settings", {
+  singleton: boolean().primaryKey().default(true),
+  dayCutoff: time("day_cutoff").notNull().default("04:00"),
+  timezone: text().notNull().default("Europe/Bucharest"),
+  inquiryHours: integer("inquiry_hours").notNull().default(24),
+  holdHours: integer("hold_hours").notNull().default(72),
+  waitlistClaimHours: integer("waitlist_claim_hours").notNull().default(24),
+  minGigMinutes: integer("min_gig_minutes").notNull().default(60),
+  bufferBeforeMin: integer("buffer_before_min").notNull().default(0),
+  bufferAfterMin: integer("buffer_after_min").notNull().default(0),
+  slotStepMinutes: integer("slot_step_minutes").notNull().default(30),
+  inquiryMode: inquiryMode("inquiry_mode").notNull().default("exclusive"),
+  defaultLocale: locale("default_locale").notNull().default("ro"),
+}, (t) => [check("single_global_settings", sql`${t.singleton}`)]);
+
+export const artistSettings = pgTable("artist_settings", {
+  artistId: artistId().primaryKey(),
+  dayCutoff: time("day_cutoff"),
+  inquiryHours: integer("inquiry_hours"),
+  holdHours: integer("hold_hours"),
+  minGigMinutes: integer("min_gig_minutes"),
+  bufferBeforeMin: integer("buffer_before_min"),
+  bufferAfterMin: integer("buffer_after_min"),
+  travelBufferMin: integer("travel_buffer_min"),
+  leadTimeDays: integer("lead_time_days"),
+  maxAdvanceDays: integer("max_advance_days"),
+  waitlistEnabled: boolean("waitlist_enabled").notNull().default(true),
+  inquiryMode: inquiryMode("inquiry_mode"),
+  icsTokenHash: text("ics_token_hash").unique(),
+});
+
+export const availabilityRules = pgTable("availability_rules", {
+  id: id(),
+  artistId: artistId(),
+  weekday: integer().notNull(),
+  isAvailable: boolean("is_available").notNull(),
+  windowStart: time("window_start"),
+  windowEnd: time("window_end"),
+  validFrom: date("valid_from"),
+  validTo: date("valid_to"),
+}, (t) => [check("iso_weekday", sql`${t.weekday} BETWEEN 1 AND 7`)]);
+
+export const dateOverrides = pgTable("date_overrides", {
+  id: id(),
+  artistId: artistId(),
+  eventDate: date("event_date").notNull(),
+  kind: text({ enum: ["available", "blocked", "custom_intervals"] }).notNull(),
+  dayCutoff: time("day_cutoff"),
+  bufferBeforeMin: integer("buffer_before_min"),
+  bufferAfterMin: integer("buffer_after_min"),
+  note: text(),
+}, (t) => [unique().on(t.artistId, t.eventDate)]);
+
+export const dateOverrideIntervals = pgTable("date_override_intervals", {
+  id: id(),
+  dateOverrideId: uuid("date_override_id").notNull().references(() => dateOverrides.id),
+  startAt: instant().notNull(),
+  endAt: instant().notNull(),
+  locationCity: text("location_city"),
+}, (t) => [check("positive_override_duration", sql`${t.endAt} > ${t.startAt}`)]);
+
+export const bookings = pgTable("bookings", {
+  id: id(),
+  reference: text().notNull().unique(),
+  artistId: artistId(),
+  eventTypeId: uuid("event_type_id").references(() => eventTypes.id),
+  clientName: text("client_name").notNull(),
+  clientEmail: text("client_email").notNull(),
+  clientPhone: text("client_phone").notNull(),
+  clientLocale: locale("client_locale").notNull(),
+  eventDate: date("event_date").notNull(),
+  locationCity: text("location_city").notNull(),
+  locationVenue: text("location_venue"),
+  status: bookingStatus().notNull(),
+  source: text({ enum: ["web", "admin", "mcp", "whatsapp"] }).notNull(),
+  details: jsonb(),
+  avansAmountMinor: integer("avans_amount_minor"),
+  feeMinor: integer("fee_minor"),
+  currency: text(),
+  inquirySentAt: instant(),
+  artistConfirmedAt: instant(),
+  artistDeclinedReason: text("artist_declined_reason"),
+}, (t) => [unique("booking_slot_parent").on(t.id, t.artistId, t.status)]);
+
+const bookingId = () => uuid("booking_id").notNull().references(() => bookings.id);
+
+export const bookingSlots = pgTable("booking_slots", {
+  id: id(),
+  bookingId: uuid("booking_id").notNull(),
+  artistId: uuid("artist_id").notNull(),
+  eventDate: date("event_date").notNull(),
+  eventRange: timeRange("event_range").notNull(),
+  blockedRange: timeRange("blocked_range").notNull(),
+  status: bookingStatus().notNull(),
+}, (t) => [
+  // A slot cannot silently bypass the exclusion constraint by drifting from its header.
+  foreignKey({
+    name: "slot_matches_booking",
+    columns: [t.bookingId, t.artistId, t.status],
+    foreignColumns: [bookings.id, bookings.artistId, bookings.status],
+  }).onUpdate("cascade"),
+  index("slots_by_booking").on(t.bookingId),
+  check("block_contains_event", sql`${t.blockedRange} @> ${t.eventRange}`),
+]);
+
+export const holds = pgTable("holds", {
+  id: id(),
+  bookingId: bookingId(),
+  kind: holdKind().notNull(),
+  expiresAt: instant().notNull(),
+  releasedAt: instant(),
+  releaseReason: text("release_reason"),
+}, (t) => [uniqueIndex("one_active_hold").on(t.bookingId).where(sql`${t.releasedAt} IS NULL`)]);
+
+export const bookingActionTokens = pgTable("booking_action_tokens", {
+  id: id(),
+  bookingId: bookingId(),
+  purpose: text({ enum: ["artist_confirm", "artist_decline"] }).notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: instant().notNull(),
+  usedAt: instant(),
+  createdFor: role("created_for").notNull(),
+});
+
+export const bookingShareTokens = pgTable("booking_share_tokens", {
+  id: id(),
+  bookingId: bookingId(),
+  tokenHash: text("token_hash").notNull().unique(),
+  scope: text().notNull().default("read"),
+  expiresAt: instant(),
+  revokedAt: instant(),
+  lastViewedAt: instant(),
+});
+
+export const waitlistEntries = pgTable("waitlist_entries", {
+  id: id(),
+  artistId: artistId(),
+  eventDate: date("event_date").notNull(),
+  requestedRange: timeRange("requested_range").notNull(),
+  clientName: text("client_name").notNull(),
+  clientEmail: text("client_email").notNull(),
+  clientPhone: text("client_phone").notNull(),
+  locale: locale().notNull(),
+  status: text({ enum: ["waiting", "offered", "claimed", "lapsed", "withdrawn", "closed"] }).notNull(),
+  createdAt: instant().notNull().defaultNow(),
+  offeredAt: instant(),
+  claimExpiresAt: instant(),
+  claimTokenHash: text("claim_token_hash").unique(),
+  emailVerifiedAt: instant(),
+});
+
+export const contractTemplates = pgTable("contract_templates", {
+  id: id(),
+  key: text().notNull(),
+  locale: locale().notNull(),
+  version: integer().notNull(),
+  body: text().notNull(),
+  fieldSchema: jsonb("field_schema").notNull(),
+  status: text({ enum: ["draft", "published"] }).notNull().default("draft"),
+  approvedBy: uuid("approved_by").references(() => users.id),
+  approvedAt: instant(),
+  contentHash: text("content_hash").notNull(),
+}, (t) => [unique().on(t.key, t.locale, t.version)]);
+
+export const contracts = pgTable("contracts", {
+  id: id(),
+  bookingId: bookingId(),
+  templateId: uuid("template_id").notNull().references(() => contractTemplates.id),
+  locale: locale().notNull(),
+  fieldValues: jsonb("field_values").notNull(),
+  sensitiveValues: jsonb("sensitive_values").$type<{ ciphertext: string; iv: string; tag: string }>(),
+  consents: jsonb().notNull(),
+  pdfKey: text("pdf_key"),
+  pdfSha256: text("pdf_sha256"),
+  signedAt: instant(),
+  signerIp: inet("signer_ip"),
+  signerUserAgent: text("signer_user_agent"),
+  emailedAt: instant(),
+  retentionUntil: instant(),
+  purgedAt: instant(),
+});
+
+export const payments = pgTable("payments", {
+  id: id(),
+  bookingId: bookingId(),
+  kind: text({ enum: ["avans", "balance", "refund"] }).notNull(),
+  amountMinor: integer("amount_minor"),
+  currency: text(),
+  provider: text().notNull().default("manual"),
+  providerRef: text("provider_ref"),
+  status: text().notNull(),
+  paidAt: instant(),
+  markedBy: uuid("marked_by").references(() => users.id),
+});
+
+export const notificationOutbox = pgTable("notification_outbox", {
+  id: id(),
+  kind: text().notNull(),
+  to: text().notNull(),
+  locale: locale().notNull(),
+  payload: jsonb().notNull(),
+  dedupeKey: text("dedupe_key").notNull().unique(),
+  status: text().notNull(),
+  attempts: integer().notNull().default(0),
+});
+
+export const auditLog = pgTable("audit_log", {
+  id: id(),
+  at: instant().notNull().defaultNow(),
+  actorType: text("actor_type", { enum: ["client", "artist", "admin", "system", "ai"] }).notNull(),
+  actorId: uuid("actor_id"),
+  onBehalfOf: uuid("on_behalf_of"),
+  action: text().notNull(),
+  entityType: text("entity_type").notNull(),
+  entityId: uuid("entity_id").notNull(),
+  before: jsonb(),
+  after: jsonb(),
+  requestId: uuid("request_id").notNull(),
+  ip: inet(),
+});

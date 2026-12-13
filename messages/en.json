@@ -1,0 +1,24 @@
+{
+  "Home": {
+    "brand": "BookingArtisti",
+    "metadataTitle": "BookingArtisti — Coming soon",
+    "status": "Coming soon",
+    "heading": "Setting <line>the stage<accent>.</accent></line>",
+    "description": "Soon you’ll be able to discover artists, check their availability and send a booking request for your event.",
+    "copyright": "© {year} BookingArtisti.com",
+    "country": "Romania"
+  },
+  "Language": {
+    "label": "Language",
+    "ro": "Română",
+    "en": "English",
+    "roShort": "RO",
+    "enShort": "EN"
+  },
+  "Theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  }
+}

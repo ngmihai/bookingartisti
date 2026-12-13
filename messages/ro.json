@@ -1,0 +1,24 @@
+{
+  "Home": {
+    "brand": "BookingArtisti",
+    "metadataTitle": "BookingArtisti — În curând",
+    "status": "În curând",
+    "heading": "Pregătim <line>scena<accent>.</accent></line>",
+    "description": "Aici vei putea descoperi artiști, verifica disponibilitatea lor și trimite o cerere de rezervare pentru evenimentul tău.",
+    "copyright": "© {year} BookingArtisti.com",
+    "country": "România"
+  },
+  "Language": {
+    "label": "Limbă",
+    "ro": "Română",
+    "en": "English",
+    "roShort": "RO",
+    "enShort": "EN"
+  },
+  "Theme": {
+    "label": "Temă",
+    "light": "Deschisă",
+    "dark": "Închisă",
+    "system": "Sistem"
+  }
+}
