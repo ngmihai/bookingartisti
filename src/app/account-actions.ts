@@ -1,0 +1,101 @@
+"use server";
+
+import { and, eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { getLocale } from "next-intl/server";
+import { z } from "zod";
+import { emailSchema, inviteSchema, profileSchema } from "@/artist-schema";
+import { redirect } from "@/i18n/navigation";
+import { auth, getActor, sendAccessLink } from "@/server/auth";
+import { createArtist } from "@/server/artists";
+import { getDb } from "@/server/db";
+import { artists, users } from "@/server/db/schema";
+import { saveProfile } from "@/server/profiles";
+
+export async function requestLink(form: FormData) {
+  const email = emailSchema.safeParse(form.get("email"));
+  if (!email.success) return "invalid";
+  try {
+    // Do not reveal which users exist, or whether delivery was throttled.
+    await sendAccessLink(email.data, await getLocale());
+    return "checkInbox";
+  } catch {
+    return "failed";
+  }
+}
+
+export async function confirmLink(token: string) {
+  if (!z.string().min(1).max(256).safeParse(token).success) return false;
+  try {
+    await auth().api.magicLinkVerify({ headers: await headers(), query: { token } });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function signOut() {
+  await auth().api.signOut({ headers: await headers() });
+  redirect({ href: "/login", locale: await getLocale() });
+}
+
+export async function changeTheme(value: string) {
+  const parsed = z.enum(["light", "dark", "system"]).safeParse(value);
+  const actor = await getActor();
+  if (!actor || !parsed.success) return false;
+  try {
+    await getDb().update(users).set({ themePreference: parsed.data, updatedAt: new Date() })
+      .where(and(eq(users.id, actor.id), eq(users.status, "active")));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function inviteArtist(form: FormData) {
+  const actor = await getActor();
+  if (actor?.role !== "admin") return "forbidden";
+  const parsed = inviteSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return "invalid";
+  try {
+    const result = await createArtist(getDb(), actor, parsed.data);
+    if (result !== "created") return result;
+    revalidatePath("/[locale]/dashboard", "page");
+    const delivery = await sendAccessLink(parsed.data.email, parsed.data.locale, true);
+    return delivery === "sent" ? "invited" : "deliveryFailed";
+  } catch {
+    return "failed";
+  }
+}
+
+export async function resendInvite(id: string) {
+  const actor = await getActor();
+  if (actor?.role !== "admin" || !z.uuid().safeParse(id).success) return "forbidden";
+  try {
+    const [recipient] = await getDb().select({ email: users.email, locale: users.locale })
+      .from(artists).innerJoin(users, eq(users.id, artists.userId))
+      .where(and(eq(artists.id, id), eq(users.role, "artist"), eq(users.emailVerified, false)));
+    if (!recipient) return "forbidden";
+    const delivery = await sendAccessLink(recipient.email, recipient.locale, true);
+    return delivery === "sent" ? "invited" : delivery;
+  } catch {
+    return "failed";
+  }
+}
+
+export async function updateProfile(id: string, revision: number, form: FormData) {
+  const actor = await getActor();
+  if (!actor || !z.uuid().safeParse(id).success) return "forbidden";
+  const input = profileSchema.safeParse({ ...Object.fromEntries(form), genres: form.getAll("genres") });
+  if (!input.success || !z.int32().nonnegative().safeParse(revision).success) return "invalid";
+  const photo = form.get("photo");
+  try {
+    const file = photo instanceof File && photo.name ? photo : undefined;
+    const result = await saveProfile(getDb(), actor, id, revision, input.data, file);
+    if (result === "saved") revalidatePath("/[locale]/dashboard", "layout");
+    return result;
+  } catch {
+    return "failed";
+  }
+}

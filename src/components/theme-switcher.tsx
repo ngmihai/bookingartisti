@@ -1,8 +1,9 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
+import { changeTheme } from "@/app/account-actions";
 
 const icons = {
   light: <>
@@ -18,15 +19,17 @@ const icons = {
 
 const subscribe = () => () => {};
 
-export function ThemeSwitcher() {
+export function ThemeSwitcher({ signedIn = false }: { signedIn?: boolean }) {
   const t = useTranslations("Theme");
   const { theme, setTheme } = useTheme();
+  const [saving, startTransition] = useTransition();
+  const [failed, setFailed] = useState(false);
   // The document is already themed by next-themes. Defer only the pressed
   // state, which the server cannot read from visitor localStorage.
   const mounted = useSyncExternalStore(subscribe, () => true, () => false);
 
   return (
-    <div role="group" aria-label={t("label")} className="flex rounded-full bg-control p-1">
+    <div role="group" aria-label={t("label")} className="relative flex rounded-full bg-control p-1">
       {(["light", "dark", "system"] as const).map((key) => (
         <button
           key={key}
@@ -34,7 +37,15 @@ export function ThemeSwitcher() {
           title={t(key)}
           aria-label={t(key)}
           aria-pressed={mounted && theme === key}
-          onClick={() => setTheme(key)}
+          disabled={saving}
+          onClick={() => {
+            if (!signedIn) return setTheme(key);
+            startTransition(async () => {
+              const saved = await changeTheme(key).catch(() => false);
+              setFailed(!saved);
+              if (saved) setTheme(key);
+            });
+          }}
           className="grid size-8 cursor-pointer place-items-center rounded-full text-muted hover:text-ink aria-pressed:bg-ink aria-pressed:text-paper sm:size-9"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[18px]" fill="none"
@@ -43,6 +54,7 @@ export function ThemeSwitcher() {
           </svg>
         </button>
       ))}
+      {failed && <span role="alert" className="absolute top-full right-0 w-48 text-right text-sm">{t("error")}</span>}
     </div>
   );
 }

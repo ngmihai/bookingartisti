@@ -19,9 +19,18 @@ export const bookingStatus = pgEnum("booking_status", [
 export const holdKind = pgEnum("hold_kind", ["inquiry", "client", "waitlist_offer"]);
 export const inquiryMode = pgEnum("inquiry_mode", ["exclusive", "multi"]);
 
+const timestamps = () => ({
+  createdAt: instant().notNull().defaultNow(),
+  updatedAt: instant().notNull().defaultNow(),
+});
+
 export const users = pgTable("users", {
   id: id(),
   email: text().unique().notNull(),
+  emailVerified: boolean().notNull().default(false),
+  image: text(),
+  lastLinkSentAt: instant(),
+  ...timestamps(),
   name: text().notNull(),
   role: role().notNull(),
   locale: locale().notNull().default("ro"),
@@ -29,11 +38,46 @@ export const users = pgTable("users", {
   status: text().notNull(),
 });
 
+// Better Auth uses the existing users table as the identity source.
+export const sessions = pgTable("auth_sessions", {
+  id: id(),
+  userId: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),
+  token: text().notNull().unique(),
+  expiresAt: instant().notNull(),
+  ipAddress: text(),
+  userAgent: text(),
+  ...timestamps(),
+}, (t) => [index("sessions_user").on(t.userId)]);
+
+export const accounts = pgTable("auth_accounts", {
+  id: id(),
+  userId: uuid().notNull().references(() => users.id, { onDelete: "cascade" }),
+  accountId: text().notNull(),
+  providerId: text().notNull(),
+  accessToken: text(),
+  refreshToken: text(),
+  idToken: text(),
+  accessTokenExpiresAt: instant(),
+  refreshTokenExpiresAt: instant(),
+  scope: text(),
+  password: text(),
+  ...timestamps(),
+}, (t) => [index("accounts_user").on(t.userId), unique().on(t.providerId, t.accountId)]);
+
+export const verifications = pgTable("auth_verifications", {
+  id: id(),
+  identifier: text().notNull().unique(),
+  value: text().notNull(),
+  expiresAt: instant().notNull(),
+  ...timestamps(),
+});
+
 export const artists = pgTable("artists", {
   id: id(),
   userId: uuid("user_id").notNull().unique().references(() => users.id),
   slug: text().notNull().unique(),
   displayName: text("display_name").notNull(),
+  profileRevision: integer("profile_revision").notNull().default(0),
   isPublic: boolean("is_public").notNull().default(false),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   profileImageId: uuid("profile_image_id").references((): AnyPgColumn => artistMedia.id),

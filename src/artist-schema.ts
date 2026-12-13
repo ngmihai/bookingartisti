@@ -1,0 +1,33 @@
+import { z } from "zod";
+
+export const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
+const displayName = z.string().trim().min(1).max(100);
+
+export const inviteSchema = z.object({
+  email: emailSchema,
+  displayName,
+  slug: z.string().trim().toLowerCase().max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  locale: z.enum(["ro", "en"]),
+});
+
+export const linkKinds = ["instagram", "youtube", "spotify", "website"] as const;
+const webLink = z.string().trim().max(2048).pipe(z.union([z.literal(""), z.httpUrl()])).default("");
+const bio = z.string().trim().max(5000).default("");
+export const maxPhotoBytes = 4 * 1024 * 1024;
+export const photoTypes = ["image/jpeg", "image/webp", "image/png"];
+
+export const profileSchema = z.object({
+  displayName,
+  baseCity: z.string().trim().max(120).default(""),
+  bioRo: bio,
+  bioEn: bio,
+  altText: z.string().trim().max(250).default(""),
+  genres: z.array(z.uuid()).max(32).default([]).transform((ids) => [...new Set(ids)]),
+  instagram: webLink,
+  youtube: webLink,
+  spotify: webLink,
+  website: webLink,
+});
+
+export type ProfileInput = z.infer<typeof profileSchema>;
+export type InviteInput = z.infer<typeof inviteSchema>;

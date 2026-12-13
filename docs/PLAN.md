@@ -1,6 +1,6 @@
 # BookingArtisti.com — Rebuild Plan
 
-Living document. Source: plan page v0.4, 13 Dec 2026 (Europe/Bucharest).
+Living document v0.5, 13 Dec 2026 (Europe/Bucharest). Source: plan page v0.4.
 
 A from-scratch Next.js rebuild centred on one booking engine: date and hour-interval availability with per-artist day cutoffs, a WhatsApp inquiry that holds the chosen intervals until the artist confirms, a 3-day avans hold, a waiting list, a lawyer-reviewed contract with configurable fields, artist profiles, light and dark mode, and EN/RO. Payments are designed to plug in later as their own phase.
 
@@ -61,7 +61,7 @@ flowchart LR
 | Hosting | Vercel | Zero-ops deploys from GitHub, preview URLs per PR, built-in cron. See the decision record below. | Hostinger Node hosting, or a VPS with Coolify/Docker. |
 | Database | Managed Postgres: Neon or Supabase | Needs `tstzrange`, the `btree_gist` extension and exclusion constraints. Both support them. Lean Neon for plain Postgres; Supabase if you want Auth and Storage bundled. | Self-hosted Postgres on a VPS. Cheaper, but you own backups and upgrades. |
 | ORM / migrations | Drizzle, plus hand-written SQL migrations | Range types and exclusion constraints need raw SQL under any ORM. Drizzle keeps that visible and typed; Prisma treats ranges as unsupported types. | Prisma with raw SQL for the booking core. |
-| Auth | Better Auth (or Supabase Auth if on Supabase). Roles: admin, artist | Admin creates artists and sends an invite. Artists never self-register. Magic link or passkey beats passwords here. | Clerk (hosted, per-user cost). |
+| Auth | Better Auth with emailed magic links on the existing Postgres database. Roles: admin, artist | Admin creates artists and sends an invite. Artists never self-register. Database hosting remains independent. | Supabase Auth, Clerk. |
 | Time | Luxon or the Temporal polyfill with the IANA zone Europe/Bucharest | Never add 24h to a timestamp. See the cutoff section. | date-fns-tz. |
 | Validation | Zod, shared by forms, Server Actions, API and later MCP tool schemas | One schema per use case, reused everywhere. | Valibot. |
 | i18n | next-intl, JSON files per locale in the repo | App Router support, ICU plurals, typed keys, localized pathnames. | Paraglide, i18next. |
@@ -100,7 +100,7 @@ Key columns only. All timestamps are `timestamptz`. Money is stored as integer m
 | Table | Key columns | Notes |
 | --- | --- | --- |
 | users | id, email, name, role (admin \| artist), locale, theme_preference (system \| light \| dark, default system), status | Admin has god-level permissions. Artists are created by an admin. theme_preference stores the theme choice of logged-in users; visitors keep it in a cookie or localStorage. |
-| artists | id, user_id, slug, display_name, is_public, created_by, profile_image_id, base_city, whatsapp_phone | Slug is language-neutral. Public pages read only is_public artists. whatsapp_phone is where the prefilled inquiry goes; it may belong to the artist or to a manager (open decision). |
+| artists | id, user_id, slug, display_name, profile_revision, is_public, created_by, profile_image_id, base_city, whatsapp_phone | Slug is language-neutral. A revision check prevents stale edits from replacing newer saves. Public pages read only is_public artists. whatsapp_phone is where the prefilled inquiry goes; it may belong to the artist or to a manager (open decision). |
 | artist_translations | artist_id, locale, bio, tagline, seo_title, seo_description | Per-locale content. Unique on (artist_id, locale). |
 | artist_media | id, artist_id, kind (profile \| gallery \| video_link), storage_key or url, width, height, alt_text, sort, is_public | Profile picture and optional gallery. Images are re-encoded on upload; next/image serves sizes. |
 | genres / artist_genres / genre_translations | id, key; artist_id, genre_id; genre_id, locale, label | Genre tags on the public profile, translated. |
@@ -180,6 +180,8 @@ WHERE h.booking_id = s.booking_id
 ## 4. Artist profiles
 
 Artists get a public profile, managed by the artist and the admin. It is part of the MVP.
+
+**M2 decision:** Admin invitations create private drafts. A display name is sufficient to save a draft. Flag missing Romanian and English bios and a missing profile picture, but do not block draft saves. A photo always needs alt text. Genres, city and links are optional. The gallery is not part of M2; the public site belongs to M4.
 
 | Field | Status | Notes |
 | --- | --- | --- |
@@ -508,7 +510,7 @@ Durations are rough estimates for one developer, not commitments. Phase 2 in par
 
 ## 18. Open decisions
 
-Status as of 13 Dec 2026 (Europe/Bucharest). None are closed yet.
+Status as of 13 Dec 2026 (Europe/Bucharest).
 
 - [ ] Who is the seller and who receives the money: the agency, or each artist directly? *(Mihai, unanswered. Blocks Phase 2 and the contract owner in Phase 0)*
 - [ ] Fixed vs negotiated prices. Mihai said at least some artists have fixed rates plus an agency commission. Is that true for all, and can a client always book instantly? *(Partly answered. Decides whether a request-and-quote flow is needed)*
@@ -524,7 +526,8 @@ Status as of 13 Dec 2026 (Europe/Bucharest). None are closed yet.
 - [ ] Can people join the waiting list for dates that are already confirmed? *(Recommended yes, low priority)*
 - [ ] What the shared booking link may show. *(Blocks M5)*
 - [ ] Pricing currency and display (RON, EUR, or both). *(Blocks pricing UI and Phase 2)*
-- [ ] Neon or Supabase, and Better Auth vs Supabase Auth. *(Mihai. Decide in week 1)*
+- [x] Better Auth with emailed magic links on existing Postgres. No public registration. *(Mihai, M2)*
+- [ ] Managed Postgres hosting: Neon or Supabase? *(Independent of authentication.)*
 - [ ] Locale routing: RO at / and EN at /en, or /ro and /en. Depends on the existing URL map. *(Phase 0 URL audit)*
 - [ ] Which existing WordPress data and URLs are worth migrating (artists, upcoming bookings, redirects). *(Phase 0 export)*
 - [ ] Will artists accept moving their WhatsApp number to the Business API? *(Gates the WhatsApp agent in Phase 4)*
@@ -536,10 +539,11 @@ Status as of 13 Dec 2026 (Europe/Bucharest). None are closed yet.
 - [ ] New in v0.2: can the artist change the interval or terms when confirming an inquiry? *(Proposal: yes)*
 - [ ] New in v0.2: show the city of the existing gig on partly booked days, and can an artist hide it? *(Proposal: city only, switchable per artist)*
 - [ ] New in v0.2: how long are sensitive contract fields and contract PDFs kept, and who may view ID fields? *(Lawyer. Blocks Phase 1)*
-- [ ] New in v0.2: which profile fields are required, and is the media gallery in the MVP or later? *(Blocks M2)*
+- [x] Private drafts require a display name only; flag missing bios and photo. Require alt text for uploads. Gallery deferred beyond M2. *(Mihai, M2; see section 4.)*
 
 ## 19. Changelog
 
+- **v0.5 · 13 Dec 2026** — Recorded the M2 Better Auth and private draft decisions; database hosting is still open.
 - **v0.4 · 13 Dec 2026** — Added light and dark mode: defaults to the system setting, manual light / dark / system toggle remembered per user, no flash of the wrong theme on load, emails and contract PDFs stay light. Added to the stack, milestone M1 and the data model (users.theme_preference), and to the MVP scope.
 - **v0.3 · 13 Dec 2026** — Sentry and error tracking taken out of the MVP stack and milestone M1 and moved to a later iteration. The MVP relies on Vercel built-in logs only. The audit log stays in the MVP. The Solo maintainer risk now lists reviewing Vercel logs, with error alerts deferred alongside Sentry.
 - **v0.2 · 13 Dec 2026** — Added artist profiles with profile picture, reservations by date and hour interval with a WhatsApp inquiry that holds the slot until the artist confirms (new inquiry state), partly booked days showing the gig city and remaining intervals, per-date interval availability with buffers and travel time, and configurable contract fields with optional ID fields. Data model, status rules, roadmap, risks and open decisions updated.

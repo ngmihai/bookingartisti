@@ -11,3 +11,10 @@ export function connect() {
 }
 
 export type Database = ReturnType<typeof connect>;
+
+// Share a pool between requests, including across development hot reloads.
+const globalDb = globalThis as typeof globalThis & { bookingDb?: Database };
+
+export function getDb() {
+  return globalDb.bookingDb ??= connect();
+}
