@@ -164,7 +164,6 @@ body {
 .genre {
   display: inline-flex;
   align-items: center;
-  cursor: pointer;
   gap: .5rem;
   padding: .45rem .85rem;
   font-size: .85rem;
@@ -172,6 +171,9 @@ body {
   border-radius: 2rem;
   accent-color: var(--color-ink);
 }
+
+a.genre, label.genre { cursor: pointer; }
+a.genre:hover { border-color: var(--color-ink); }
 
 a.genre[aria-current="page"], .genre:has(:checked) {
   border-color: var(--color-ink);
@@ -196,8 +198,6 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   font-weight: 700;
 }
 
-.calendar { max-width: 40rem; }
-
 .month-link {
   cursor: pointer;
   padding: .55rem .9rem;
@@ -209,44 +209,172 @@ a.genre[aria-current="page"], .genre:has(:checked) {
 
 .month-link:hover { border-color: var(--color-ink); }
 
-.status-swatch {
-  display: inline-block;
-  width: .8rem;
-  height: .8rem;
-  border-radius: .25rem;
+.primary {
+  cursor: pointer;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-paper);
+  background: var(--color-ink);
+  border-radius: 3rem;
+  padding: .85rem 1.5rem;
+  transition: background-color .15s ease, color .15s ease, opacity .15s ease;
+}
+
+.primary:hover:not(:disabled) {
+  background: #ff6536;
+  color: #161615;
+}
+
+.primary:disabled { cursor: default; opacity: .55; }
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  cursor: pointer;
+  color: var(--color-ink);
   border: 1px solid var(--color-rule);
+  border-radius: 50%;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+
+.icon-button:hover { border-color: var(--color-ink); background: var(--color-control); }
+.icon-button[data-disabled="true"] { cursor: default; opacity: .3; }
+.icon-button[data-disabled="true"]:hover { border-color: var(--color-rule); background: none; }
+
+/* Availability colours: a tinted fill, a matching outline and a dot, so the
+   status never depends on hue alone. Pending uses a dashed outline. */
+:root {
+  --available-bg: light-dark(#e3f5e8, #133923);
+  --available-line: light-dark(#6fbf88, #2e8f52);
+  --available-dot: light-dark(#15803d, #4ade80);
+  --partial-bg: light-dark(#fef0e1, #3f260c);
+  --partial-line: light-dark(#e69b45, #c87420);
+  --partial-dot: light-dark(#c25700, #fb923c);
+  --pending-bg: light-dark(#fefbe6, #2f2a10);
+  --pending-line: light-dark(#c9a227, #a8902c);
+  --pending-dot: light-dark(#a17c00, #facc15);
 }
 
 .day {
   position: relative;
-  aspect-ratio: 1;
-  border-radius: .7rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .3rem;
+  height: clamp(2.9rem, 11vw, 3.6rem);
   font-size: .95rem;
-  font-weight: 700;
-  background: var(--color-control);
-  transition: border-color .15s ease;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink);
+  border: 1px solid transparent;
+  border-radius: .75rem;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 }
 
-.day[data-status="available"], .status-swatch[data-status="available"] { background: light-dark(#d9f3df, #1d4630); }
-.day[data-status="partial"], .status-swatch[data-status="partial"] { background: light-dark(#ffe1c7, #5a3418); }
-.day[data-status="pending"], .status-swatch[data-status="pending"] { background: light-dark(#fff3b0, #4d4518); }
-.day[data-status="unavailable"], .status-swatch[data-status="unavailable"] { color: var(--color-muted); background: light-dark(#f3f2ec, #1c1c1b); }
+.day-dot {
+  width: .375rem;
+  height: .375rem;
+  border-radius: 50%;
+}
+
+.day[data-status="unavailable"] {
+  color: color-mix(in srgb, var(--color-muted) 65%, transparent);
+  font-weight: 450;
+}
+.day[data-status="available"] { background: var(--available-bg); border-color: var(--available-line); }
+.day[data-status="available"] .day-dot { background: var(--available-dot); }
+.day[data-status="partial"] { background: var(--partial-bg); border-color: var(--partial-line); }
+.day[data-status="partial"] .day-dot { background: var(--partial-dot); }
+.day[data-status="pending"] { background: var(--pending-bg); border: 1.5px dashed var(--pending-line); }
+.day[data-status="pending"] .day-dot { box-shadow: inset 0 0 0 1.5px var(--pending-dot); }
 .day:not(:disabled) { cursor: pointer; }
-.day:not(:disabled):hover { box-shadow: inset 0 0 0 1.5px var(--color-ink); }
-.day[data-today="true"] { box-shadow: inset 0 0 0 1.5px var(--color-accent); }
+.day:not(:disabled):hover { border-color: var(--color-ink); }
+.day:disabled { cursor: default; }
+.day[data-today="true"] .day-number {
+  color: var(--color-accent);
+  font-weight: 800;
+  text-decoration: underline 2px;
+  text-underline-offset: .2rem;
+}
+.day[data-active="true"],
+.day[data-active="true"]:hover {
+  color: var(--color-paper);
+  background: var(--color-ink);
+  border: 1px solid var(--color-ink);
+}
+.day[data-active="true"] .day-number { color: var(--color-paper); }
 .day[data-selected="true"]::after {
   content: "";
   position: absolute;
-  bottom: .3rem;
-  left: 50%;
+  top: .28rem;
+  right: .28rem;
+  width: .45rem;
+  height: .45rem;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.legend-swatch {
+  display: inline-grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  border-radius: .35rem;
+}
+.legend-swatch::after {
+  content: "";
   width: .35rem;
   height: .35rem;
   border-radius: 50%;
-  background: var(--color-accent);
-  transform: translateX(-50%);
 }
-.day[aria-pressed="true"] { outline: 2px solid var(--color-ink); outline-offset: 2px; }
-.day:disabled { cursor: default; }
+.legend-swatch[data-status="available"] { background: var(--available-bg); border-color: var(--available-line); }
+.legend-swatch[data-status="available"]::after { background: var(--available-dot); }
+.legend-swatch[data-status="partial"] { background: var(--partial-bg); border-color: var(--partial-line); }
+.legend-swatch[data-status="partial"]::after { background: var(--partial-dot); }
+.legend-swatch[data-status="pending"] { background: var(--pending-bg); border: 1.5px dashed var(--pending-line); }
+.legend-swatch[data-status="pending"]::after { box-shadow: inset 0 0 0 1.5px var(--pending-dot); }
+.legend-swatch[data-status="unavailable"] {
+  border-color: color-mix(in srgb, var(--color-rule) 80%, transparent);
+}
+.legend-swatch[data-status="unavailable"]::after {
+  width: .45rem;
+  height: 1.5px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--color-muted) 65%, transparent);
+}
+
+.status-badge,
+.count-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .25rem .7rem;
+  font-size: .8rem;
+  font-weight: 650;
+  white-space: nowrap;
+  border: 1px solid var(--color-rule);
+  border-radius: 2rem;
+}
+.count-badge { background: var(--color-control); border-color: transparent; }
+.status-badge::before {
+  content: "";
+  width: .45rem;
+  height: .45rem;
+  border-radius: 50%;
+  background: var(--color-muted);
+}
+.status-badge[data-status="available"] { background: var(--available-bg); border-color: var(--available-line); }
+.status-badge[data-status="available"]::before { background: var(--available-dot); }
+.status-badge[data-status="partial"] { background: var(--partial-bg); border-color: var(--partial-line); }
+.status-badge[data-status="partial"]::before { background: var(--partial-dot); }
+.status-badge[data-status="pending"] { background: var(--pending-bg); border: 1.5px dashed var(--pending-line); }
+.status-badge[data-status="pending"]::before { background: none; box-shadow: inset 0 0 0 1.5px var(--pending-dot); }
 
 .field {
   min-width: 0;
@@ -265,6 +393,9 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   border-radius: .6rem;
 }
 
-.calendar .field select {
-  min-width: 6.5rem;
+.slot-picker select {
+  width: 100%;
+  font-size: 1rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
 }

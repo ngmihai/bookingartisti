@@ -56,34 +56,43 @@ export default async function ArtistPage({ params, searchParams }: PageProps<"/[
 
   return (
     <>
-      <Link className="text-link" href="/artists">← {t("title")}</Link>
-      <header className="mt-6 flex flex-wrap items-start gap-5">
+      <Link className="text-link inline-flex items-center gap-1.5 text-muted hover:text-ink" href="/artists">
+        <span aria-hidden="true">←</span> {t("title")}
+      </Link>
+      <header className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-7">
         <ArtistAvatar photoId={artist.photoId} alt={artist.altText} displayName={artist.displayName}
-          size={128} className="size-32 shrink-0 rounded-2xl object-cover" monogramClassName="monogram size-32 text-5xl" />
+          size={128} className="size-24 shrink-0 rounded-2xl object-cover sm:size-32"
+          monogramClassName="monogram size-24 text-4xl sm:size-32 sm:text-5xl" />
         <div className="min-w-0">
           <h1 className="public-title">{artist.displayName}<span className="text-accent">.</span></h1>
           {artist.tagline && <p className="mt-3 text-lg font-medium text-pretty">{artist.tagline}</p>}
-          {artist.baseCity && <p className="mt-2 text-muted">{t("based", { city: artist.baseCity })}</p>}
-          {artist.genres.length > 0 && (
-            <ul className="mt-4 flex flex-wrap gap-2">
-              {artist.genres.map((genre) => <li key={genre.key} className="genre">{genre.label}</li>)}
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            {artist.baseCity && <span className="text-muted">{t("based", { city: artist.baseCity })}</span>}
+            {artist.genres.length > 0 && (
+              <ul className="flex flex-wrap gap-2" aria-label={links("genres")}>
+                {artist.genres.map((genre) => <li key={genre.key} className="genre">{genre.label}</li>)}
+              </ul>
+            )}
+          </div>
+        </div>
+      </header>
+      {(artist.bio || artist.links.length > 0) && (
+        <div className="mt-8 max-w-2xl">
+          {artist.bio && <p className="text-lg leading-relaxed text-pretty">{artist.bio}</p>}
+          {artist.links.length > 0 && (
+            <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2">
+              {artist.links.map((link) => (
+                <li key={link.id}>
+                  <a className="text-link" href={link.url} target="_blank" rel="noopener noreferrer">
+                    {link.kind === "other" ? link.url : links(link.kind)}
+                  </a>
+                </li>
+              ))}
             </ul>
           )}
         </div>
-      </header>
-      {artist.bio && <p className="mt-8 max-w-2xl text-lg text-pretty">{artist.bio}</p>}
-      {artist.links.length > 0 && (
-        <ul className="mt-5 flex flex-wrap gap-4">
-          {artist.links.map((link) => (
-            <li key={link.id}>
-              <a className="text-link" href={link.url} target="_blank" rel="noopener noreferrer">
-                {link.kind === "other" ? link.url : links(link.kind)}
-              </a>
-            </li>
-          ))}
-        </ul>
       )}
-      <div className="mt-12">
+      <div className="mt-12 border-t border-rule pt-10 sm:mt-14">
         <AvailabilityCalendar
           slug={slug}
           month={calendar.month}

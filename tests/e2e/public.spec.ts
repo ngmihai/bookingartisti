@@ -109,11 +109,14 @@ test("visitors can browse published artists, partial gig cities, pending days an
     await page.getByRole("button", { name: new RegExp(`^${day} Parțial`) }).click();
     await expect(page.getByText("Brașov")).toBeVisible();
     await expect(page.getByText("Client Demo")).toHaveCount(0);
-    await page.getByRole("button", { name: "Adaugă acest interval" }).first().click();
+    await page.getByRole("button", { name: "Adaugă la cerere" }).first().click();
     await expect(page.getByRole("status")).toContainText("16:00");
+    const liveMonth = live.event_date.slice(0, 7);
     await page.getByRole("link", { name: "Luna următoare" }).click();
+    await expect(page).not.toHaveURL(new RegExp(`month=${liveMonth}$`));
     await expect(page.getByRole("status")).toContainText("16:00");
     await page.getByRole("link", { name: "Luna anterioară" }).click();
+    await expect(page).toHaveURL(new RegExp(`month=${liveMonth}$`));
     await expect(page.getByRole("status")).toContainText("16:00");
     expect(await page.locator("html").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
@@ -127,7 +130,7 @@ test("visitors can browse published artists, partial gig cities, pending days an
     const inquiryDay = String(Number(inquiry.event_date.slice(8)));
     await page.getByRole("button", { name: new RegExp(`^${inquiryDay} Available$`) }).click();
     await expect(page.getByText("Already booked")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Add this interval" }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add to request" }).first()).toBeVisible();
 
     const sitemap = await request.get("/sitemap.xml");
     expect(sitemap.status()).toBe(200);
