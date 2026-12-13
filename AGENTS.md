@@ -1,0 +1,63 @@
+# AGENTS.md — BookingArtisti.com
+
+Standing rules for any coding agent working in this repository. **Read `docs/PLAN.md` first.** It is the source of truth for the product, the data model, the state machine and the milestones. **Ask before deviating from it**, and record any agreed deviation in `docs/PLAN.md`.
+
+## Project
+
+A booking site for an artist booking agency in Romania. A client picks an artist, a date and hour intervals and sends a WhatsApp inquiry. The artist confirms, the client signs a contract and pays an avans (deposit). The current task is the **Phase 1 MVP** only.
+
+## Stack and conventions
+
+- **Framework:** Next.js App Router, TypeScript with `"strict": true`. No `any` without a written reason.
+- **Styling and theme:** Tailwind CSS with next-themes (class strategy) and CSS variables as design tokens. Light and dark mode, default follows the system setting (`prefers-color-scheme`). Manual toggle: light / dark / system, remembered in a cookie or localStorage, and in `users.theme_preference` for logged-in users. No flash of the wrong theme on load. Emails and contract PDFs always stay light.
+- **i18n:** next-intl with `ro` as the default locale and `en` as the second. Message files `messages/ro.json` and `messages/en.json` in the repo. Never hard-code UI strings. ICU plurals, no string concatenation. Keep the key sets of both files identical (CI check).
+- **Database:** Postgres (Neon or Supabase, decision pending; develop against local Postgres in Docker or a dev branch). ORM: Drizzle, plus hand-written SQL migrations for range types and the exclusion constraint.
+- **Migrations:** every schema change is a committed migration. Never edit an applied migration; add a new one.
+- **Seed data:** provide a seed script with fictional artists, availability rules and bookings, including partly booked days and pending inquiries. Never use real personal data.
+- **Validation:** Zod schemas shared by forms, Server Actions and route handlers.
+
+## Architecture rules
+
+- **One booking service layer.** All booking rules live in a server-side domain layer (for example `src/server/booking/`). Server Actions and route handlers (`/api/v1`) are thin: validate input, check the actor, call the service, return the result. No booking logic in components, actions or route handlers.
+- **The database is the referee.** Overlaps are prevented by the Postgres exclusion constraint on `booking_slots.blocked_range` (see PLAN.md section 3). Never rely on a pre-check in app code alone. Map SQLSTATE `23P01` to a "slot taken" result and offer the waiting list.
+- **State transitions** follow the state machine in PLAN.md section 5: `draft → inquiry → held → contract_signed → confirmed → completed`, with declined, expired and cancelled paths. Every transition runs in one transaction and writes to the append-only `audit_log`.
+- **Payments:** the only way a booking becomes `confirmed` is `markAvansPaid(bookingId, source)`. In the MVP the source is `manual` (admin or artist clicks "mark as paid"). Keep the `PaymentProvider` interface so Stripe can plug in later.
+- **Jobs:** expiry of inquiries and holds, waitlist promotion and the retention job are idempotent and safe to run twice. Free stale holds lazily in the write path as well as in the sweep.
+
+## Time
+
+- Store all instants in UTC (`timestamptz`, `tstzrange`). Display and interpret everything in `Europe/Bucharest`.
+- An event day runs from one cutoff to the next (default 04:00). Precedence: per-date override, then artist setting, then global default.
+- Never compute a day as "start + 24h". Build boundaries from the local date and cutoff with an IANA-aware library (Luxon or Temporal). Ranges are half-open `[start, end)`.
+- Test the DST switch days (last Sunday of March and of October).
+
+## Scope guardrails for the MVP
+
+- **No Stripe** or any payment integration. The avans is marked paid manually through `markAvansPaid()`.
+- **No Sentry** or other error-tracking service. Rely on Vercel's built-in logs. The audit log stays, because it is booking data.
+- **No AI features** and **no WhatsApp Business API**. WhatsApp is only a prefilled `wa.me` link. The artist confirms in the dashboard or through a one-time link in the email notice.
+- **No two-way calendar sync.** Only the outbound ICS feed per artist.
+- Do not add integrations, libraries or abstractions that the current milestone does not need. If something seems missing, ask.
+
+## Security and GDPR
+
+- Contract fields are defined by the template's `field_schema`. ID fields (CI series and number, CNP, address, etc.) are off unless switched on. Fields marked sensitive are **encrypted at rest** (for example AES-256-GCM with a key from the environment), visible only to the admin and the artist of that booking, and excluded from share links, emails, calendar feeds and logs.
+- **Never log PII**: no names, emails, phone numbers, ID data, tokens or form payloads in logs or error output. Log ids and request ids only.
+- Store only hashes of share tokens, action tokens and ICS tokens. Tokens are random and revocable. Action links open a review page; the action needs a button press.
+- Contract PDFs live in private storage and are served through short-lived signed URLs.
+- Check authorization on the server for every dashboard action: an artist may only touch their own data; the admin may act on all artists.
+- Re-encode uploaded images on the server and strip EXIF metadata. Validate type and size.
+- Secrets only in environment variables. Commit `.env.example`, never real secrets.
+
+## Tests and quality
+
+- **Vitest** for the booking engine: `dateStatus()`, day cutoff and DST, interval subtraction and buffers, state transitions, waitlist promotion order, and a concurrency test that proves two simultaneous inquiries for the same interval yield exactly one winner.
+- **Playwright** smoke tests: switch language RO/EN, switch theme, browse an artist calendar, send an inquiry, artist confirms, client signs the contract, admin marks the avans paid.
+- Before finishing any task run type-check, lint, unit tests and the smoke tests, and report the results honestly.
+- CI (GitHub Actions) runs the same checks on every push.
+
+## Working style
+
+- Work milestone by milestone (M1–M7 in PLAN.md section 16). Commit per milestone with a clear message.
+- Open decisions in PLAN.md are not yours to settle. Use the proposal noted there as a configurable default, keep it easy to change, and list the assumption in your report.
+- When something in PLAN.md is ambiguous or contradicts the code, stop and ask.
