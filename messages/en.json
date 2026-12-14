@@ -163,6 +163,7 @@
     "queueCount": "{count, plural, =0 {You’ll be first on the waiting list for this day.} one {# person ahead on the waiting list.} other {# people ahead on the waiting list.}}",
     "gigCities": "Already booked in {cities} at another time — the hours below are still free.",
     "freeWindow": "Free {range}",
+    "availableWindows": "Available windows",
     "timelineLabel": "Day timeline ({start} – {end})",
     "timelineFree": "Free",
     "timelineBusy": "Busy",

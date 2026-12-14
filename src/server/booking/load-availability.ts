@@ -137,7 +137,7 @@ export async function loadMonthAvailability(
   const first = yearMonth.toPlainDate({ day: 1 });
   const last = first.add({ days: yearMonth.daysInMonth - 1 });
   const offset = first.dayOfWeek - 1;
-  const totalCells = Math.max(35, Math.ceil((offset + yearMonth.daysInMonth) / 7) * 7);
+  const totalCells = 42;
   const trailingCount = totalCells - offset - yearMonth.daysInMonth;
   const gridFirst = first.subtract({ days: offset });
   const gridLast = last.add({ days: trailingCount });

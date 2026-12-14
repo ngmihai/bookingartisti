@@ -227,6 +227,7 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   font-weight: 700;
   color: var(--color-paper);
   background: var(--color-ink);
+  border: 1px solid transparent;
   border-radius: 3rem;
   padding: .85rem 1.5rem;
   transition: background-color .15s ease, color .15s ease, opacity .15s ease;
@@ -238,6 +239,23 @@ a.genre[aria-current="page"], .genre:has(:checked) {
 }
 
 .primary:disabled { cursor: default; opacity: .55; }
+
+.secondary {
+  cursor: pointer;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-rule);
+  border-radius: 3rem;
+  padding: .85rem 1.5rem;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+
+.secondary:hover {
+  border-color: var(--color-ink);
+  background: var(--color-control);
+}
 
 .icon-button {
   display: inline-grid;

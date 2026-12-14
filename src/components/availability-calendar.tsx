@@ -87,6 +87,7 @@ export function AvailabilityCalendar({
   const [waitlistErrorKey, setWaitlistErrorKey] = useState<string | null>(null);
   const [monthNotice, setMonthNotice] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [activeWindowByDate, setActiveWindowByDate] = useState<Record<string, number>>({});
   const [submitting, startSubmit] = useTransition();
   const [joiningWaitlist, startJoinWaitlist] = useTransition();
   const sectionRef = useRef<HTMLElement>(null);
@@ -270,6 +271,31 @@ export function AvailabilityCalendar({
         Boolean(entry.draft.start && entry.draft.end != null),
       )
     : [];
+  const activeWindowIndex = open && freeDrafts.length > 0
+    ? Math.min(activeWindowByDate[open.date] ?? 0, freeDrafts.length - 1)
+    : 0;
+  const activeFreeDraft = freeDrafts[activeWindowIndex];
+  const activeSaved = activeFreeDraft ? selected[activeFreeDraft.draft.key] : undefined;
+  const isActiveSavedUnchanged = Boolean(
+    activeFreeDraft
+    && activeSaved?.start === activeFreeDraft.draft.start.start
+    && activeSaved?.end === activeFreeDraft.draft.end,
+  );
+
+  function saveActiveSlot(advance: boolean) {
+    if (!open || !activeFreeDraft) return;
+    setErrorKey(null);
+    setWaitlistFallbackSlot(null);
+    setSelected((current) => ({
+      ...current,
+      [activeFreeDraft.draft.key]: {
+        eventDate: open.date,
+        start: activeFreeDraft.draft.start.start,
+        end: activeFreeDraft.draft.end,
+      },
+    }));
+    if (advance) goToStep(2);
+  }
   const timelineBasis = open ? (open.openWindows?.length ? open.openWindows : open.free) : [];
   const timelineSpan = open && freeDrafts.length > 0
     ? {
@@ -427,8 +453,8 @@ export function AvailabilityCalendar({
             </div>
           )}
 
-          <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] lg:items-stretch lg:gap-8">
-            <div role="group" aria-label={t("calendar")} className="panel flex flex-col">
+          <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] lg:gap-8">
+            <div role="group" aria-label={t("calendar")} className="panel">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                   <h3 className="text-lg font-bold tracking-tight capitalize sm:text-xl">{heading}</h3>
@@ -469,8 +495,8 @@ export function AvailabilityCalendar({
                 {trailingDays.map((day) => renderDay(day, true))}
               </div>
 
-              <div className="mt-auto pt-5">
-                <ul className="flex flex-wrap gap-x-5 gap-y-2.5 border-t border-rule pt-4 text-sm" aria-label={t("legend")}>
+              <div className="mt-5 border-t border-rule pt-4">
+                <ul className="flex flex-wrap gap-x-5 gap-y-2.5 text-sm" aria-label={t("legend")}>
                   {statuses.map((status) => (
                     <li key={status} className="flex items-center gap-2">
                       <span className="legend-swatch" data-status={status} aria-hidden="true" />
@@ -482,10 +508,10 @@ export function AvailabilityCalendar({
               </div>
             </div>
 
-            <div className="flex flex-col gap-5">
-              <div ref={details} className="panel flex flex-1 flex-col scroll-mt-6">
+            <div className="grid gap-5 lg:sticky lg:top-6">
+              <div ref={details} className="panel scroll-mt-6">
                 {!open ? (
-                  <div className="flex flex-1 flex-col items-center justify-center gap-3 py-6 text-center">
+                  <div className="flex flex-col items-center gap-3 py-8 text-center">
                     <svg aria-hidden="true" viewBox="0 0 24 24" className="size-9 text-muted" fill="none"
                       stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                       <rect x="3" y="4.5" width="18" height="16" rx="2.5" />
@@ -513,12 +539,10 @@ export function AvailabilityCalendar({
                       const leftPct = (value: number) => `${Math.max(0, Math.min(100, ((value - timelineSpan.start) / total) * 100))}%`;
                       const widthPct = (spanMs: number) => `${Math.max(0, Math.min(100, (spanMs / total) * 100))}%`;
                       const isPartial = open.status === "partial";
-                      const anyInteracted = freeDrafts.some((item) => Boolean(drafts[item.draft.key] || selected[item.draft.key]));
                       const visibleTimelineItems = freeDrafts
                         .map(({ draft }, index) => {
                           const isSaved = Boolean(selected[draft.key]);
-                          const isDrafted = Boolean(drafts[draft.key]);
-                          if (!isSaved && !isDrafted && (anyInteracted || index > 0)) return null;
+                          if (!isSaved && index !== activeWindowIndex) return null;
                           return { draft, isSaved };
                         })
                         .filter((item): item is { draft: (typeof freeDrafts)[number]["draft"]; isSaved: boolean } => Boolean(item));
@@ -582,130 +606,142 @@ export function AvailabilityCalendar({
                         </div>
                       );
                     })()}
-                    {freeDrafts.map(({ window, draft }) => {
-                      const start = draft.start.start;
-                      const end = draft.end;
-                      const saved = selected[draft.key];
-                      const unchanged = saved?.start === start && saved.end === end;
-                      const windowMinutes = Math.round((window.end - window.start) / 60_000);
-                      const presetMinutes = Array.from(new Set([minMinutes, 60, 120, 180, 240]))
-                        .filter((m) => m >= minMinutes && m < windowMinutes && m % stepMinutes === 0)
-                        .slice(0, 4);
-                      const showFullWindowChip = windowMinutes > minMinutes;
-                      const isFullWindow = start === draft.choices[0].start && end === window.end;
-                      return (
-                        <div key={window.start} className="slot-picker mt-4 border-t border-rule pt-4">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <p className="text-sm font-semibold">{t("freeWindow", { range: range(window.start, window.end, open.date) })}</p>
-                            <span className="text-xs font-semibold text-muted">{t("duration", { duration: duration(end - start) })}</span>
-                          </div>
-                          {(presetMinutes.length > 0 || showFullWindowChip) && (
-                            <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label={t("quickDurations")}>
-                              {presetMinutes.map((mins) => {
-                                const presetMs = mins * 60_000;
-                                const activeChip = end - start === presetMs && !(isFullWindow && !showFullWindowChip);
-                                return (
-                                  <button
-                                    key={mins}
-                                    type="button"
-                                    className="duration-chip"
-                                    aria-pressed={activeChip}
-                                    onClick={() => {
-                                      const candidateEnd = start + presetMs;
-                                      if (candidateEnd <= window.end && draft.ends.includes(candidateEnd)) {
-                                        setDrafts((current) => ({ ...current, [draft.key]: { start, end: candidateEnd } }));
-                                        return;
-                                      }
-                                      const shifted = [...draft.choices]
-                                        .reverse()
-                                        .find((choice) => choice.start + presetMs <= window.end && choice.ends.includes(choice.start + presetMs));
-                                      if (shifted) {
-                                        setDrafts((current) => ({ ...current, [draft.key]: { start: shifted.start, end: shifted.start + presetMs } }));
-                                      }
-                                    }}
-                                  >
-                                    {duration(presetMs)}
-                                  </button>
-                                );
-                              })}
-                              {showFullWindowChip && (
-                                <button
-                                  type="button"
-                                  className="duration-chip"
-                                  aria-pressed={isFullWindow}
-                                  onClick={() => {
-                                    setDrafts((current) => ({
-                                      ...current,
-                                      [draft.key]: { start: draft.choices[0].start, end: window.end },
-                                    }));
-                                  }}
-                                >
-                                  {t("fullWindow")}
-                                </button>
-                              )}
-                            </div>
-                          )}
-                          <div className="mt-3 grid grid-cols-2 gap-3">
-                            <label className="field">{t("start")}
-                              <select value={start} onChange={(event) => {
-                                const nextStart = Number(event.target.value);
-                                const next = draft.choices.find((choice) => choice.start === nextStart);
-                                const currentDuration = end - start;
-                                const preservedEnd = nextStart + currentDuration;
-                                const nextEnd = next?.ends.includes(preservedEnd) ? preservedEnd : (next?.ends.at(-1) ?? nextStart);
-                                setDrafts((current) => ({
-                                  ...current, [draft.key]: { start: nextStart, end: nextEnd },
-                                }));
-                              }}>
-                                {draft.choices.map((choice) => (
-                                  <option key={choice.start} value={choice.start}>{clock(choice.start, open.date)}</option>
-                                ))}
-                              </select>
-                            </label>
-                            <label className="field">{t("end")}
-                              <select value={end} onChange={(event) => {
-                                setDrafts((current) => ({ ...current, [draft.key]: { start, end: Number(event.target.value) } }));
-                              }}>
-                                {draft.ends.map((option) => (
-                                  <option key={option} value={option}>{clock(option, open.date)}</option>
-                                ))}
-                              </select>
-                            </label>
-                          </div>
-                          {minMinutes > 60 && (
-                            <p className="mt-2 text-xs text-muted">{t("minDurationNote", { duration: duration(minimum) })}</p>
-                          )}
-                          {selectedEntries.length === 0 ? (
-                            <>
-                              <button type="button" className="primary mt-4 w-full" onClick={() => {
-                                setErrorKey(null);
-                                setWaitlistFallbackSlot(null);
-                                setSelected((current) => ({ ...current, [draft.key]: { eventDate: open.date, start, end } }));
-                                goToStep(2);
-                              }}>
-                                {t("continueWithSlot")} <span aria-hidden="true">→</span>
+                    {freeDrafts.length > 1 && (
+                      <div className="mt-4 border-t border-rule pt-4" role="group" aria-label={t("availableWindows")}>
+                        <p className="mb-2 text-xs font-bold tracking-wide text-muted uppercase">{t("availableWindows")}</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {freeDrafts.map(({ window, draft }, index) => {
+                            const isTabActive = index === activeWindowIndex;
+                            const isSaved = Boolean(selected[draft.key]);
+                            return (
+                              <button
+                                key={window.start}
+                                type="button"
+                                className="duration-chip gap-1.5"
+                                aria-pressed={isTabActive}
+                                onClick={() => setActiveWindowByDate((prev) => ({ ...prev, [open.date]: index }))}
+                              >
+                                {isSaved && <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />}
+                                <span>{range(window.start, window.end, open.date)}</span>
                               </button>
-                              <button type="button" className="month-link mt-2.5 w-full text-center" disabled={unchanged} onClick={() => {
-                                setErrorKey(null);
-                                setWaitlistFallbackSlot(null);
-                                setSelected((current) => ({ ...current, [draft.key]: { eventDate: open.date, start, end } }));
-                              }}>
-                                {unchanged ? t("added") : saved ? t("update") : t("add")}
-                              </button>
-                            </>
-                          ) : (
-                            <button type="button" className="month-link mt-4 w-full text-center" disabled={unchanged} onClick={() => {
-                              setErrorKey(null);
-                              setWaitlistFallbackSlot(null);
-                              setSelected((current) => ({ ...current, [draft.key]: { eventDate: open.date, start, end } }));
-                            }}>
-                              {unchanged ? t("added") : saved ? t("update") : t("add")}
-                            </button>
-                          )}
+                            );
+                          })}
                         </div>
-                      );
-                    })}
-                    {open.free.length > 0 && <p className="mt-auto pt-4 text-xs text-muted">{t("requestNote")}</p>}
+                      </div>
+                    )}
+                    {activeFreeDraft && (
+                      <div key={activeFreeDraft.window.start} className="slot-picker mt-4 border-t border-rule pt-4">
+                        {(() => {
+                          const { window, draft } = activeFreeDraft;
+                          const start = draft.start.start;
+                          const end = draft.end;
+                          const windowMinutes = Math.round((window.end - window.start) / 60_000);
+                          const presetMinutes = Array.from(new Set([minMinutes, 60, 120, 180, 240]))
+                            .filter((m) => m >= minMinutes && m < windowMinutes && m % stepMinutes === 0)
+                            .slice(0, 4);
+                          const showFullWindowChip = windowMinutes > minMinutes;
+                          const isFullWindow = start === draft.choices[0].start && end === window.end;
+                          return (
+                            <>
+                              <div className="flex items-baseline justify-between gap-2">
+                                <p className="text-sm font-semibold">{t("freeWindow", { range: range(window.start, window.end, open.date) })}</p>
+                                <span className="text-xs font-semibold text-muted">{t("duration", { duration: duration(end - start) })}</span>
+                              </div>
+                              {(presetMinutes.length > 0 || showFullWindowChip) && (
+                                <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label={t("quickDurations")}>
+                                  {presetMinutes.map((mins) => {
+                                    const presetMs = mins * 60_000;
+                                    const activeChip = end - start === presetMs && !(isFullWindow && !showFullWindowChip);
+                                    return (
+                                      <button
+                                        key={mins}
+                                        type="button"
+                                        className="duration-chip"
+                                        aria-pressed={activeChip}
+                                        onClick={() => {
+                                          const candidateEnd = start + presetMs;
+                                          if (candidateEnd <= window.end && draft.ends.includes(candidateEnd)) {
+                                            setDrafts((current) => ({ ...current, [draft.key]: { start, end: candidateEnd } }));
+                                            return;
+                                          }
+                                          const shifted = [...draft.choices]
+                                            .reverse()
+                                            .find((choice) => choice.start + presetMs <= window.end && choice.ends.includes(choice.start + presetMs));
+                                          if (shifted) {
+                                            setDrafts((current) => ({ ...current, [draft.key]: { start: shifted.start, end: shifted.start + presetMs } }));
+                                          }
+                                        }}
+                                      >
+                                        {duration(presetMs)}
+                                      </button>
+                                    );
+                                  })}
+                                  {showFullWindowChip && (
+                                    <button
+                                      type="button"
+                                      className="duration-chip"
+                                      aria-pressed={isFullWindow}
+                                      onClick={() => {
+                                        setDrafts((current) => ({
+                                          ...current,
+                                          [draft.key]: { start: draft.choices[0].start, end: window.end },
+                                        }));
+                                      }}
+                                    >
+                                      {t("fullWindow")}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                              <div className="mt-3 grid grid-cols-2 gap-3">
+                                <label className="field">{t("start")}
+                                  <select value={start} onChange={(event) => {
+                                    const nextStart = Number(event.target.value);
+                                    const next = draft.choices.find((choice) => choice.start === nextStart);
+                                    const currentDuration = end - start;
+                                    const preservedEnd = nextStart + currentDuration;
+                                    const nextEnd = next?.ends.includes(preservedEnd) ? preservedEnd : (next?.ends.at(-1) ?? nextStart);
+                                    setDrafts((current) => ({
+                                      ...current, [draft.key]: { start: nextStart, end: nextEnd },
+                                    }));
+                                  }}>
+                                    {draft.choices.map((choice) => (
+                                      <option key={choice.start} value={choice.start}>{clock(choice.start, open.date)}</option>
+                                    ))}
+                                  </select>
+                                </label>
+                                <label className="field">{t("end")}
+                                  <select value={end} onChange={(event) => {
+                                    setDrafts((current) => ({ ...current, [draft.key]: { start, end: Number(event.target.value) } }));
+                                  }}>
+                                    {draft.ends.map((option) => (
+                                      <option key={option} value={option}>{clock(option, open.date)}</option>
+                                    ))}
+                                  </select>
+                                </label>
+                              </div>
+                              {minMinutes > 60 && (
+                                <p className="mt-2 text-xs text-muted">{t("minDurationNote", { duration: duration(minimum) })}</p>
+                              )}
+                            </>
+                          );
+                        })()}
+                        {selectedEntries.length === 0 && (
+                          <button type="button" className="primary mt-4 w-full" onClick={() => saveActiveSlot(true)}>
+                            {t("continueWithSlot")} <span aria-hidden="true">→</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className={selectedEntries.length === 0 ? "month-link mt-2.5 w-full text-center" : "month-link mt-4 w-full text-center"}
+                          disabled={isActiveSavedUnchanged}
+                          onClick={() => saveActiveSlot(false)}
+                        >
+                          {isActiveSavedUnchanged ? t("added") : activeSaved ? t("update") : t("add")}
+                        </button>
+                      </div>
+                    )}
+                    {open.free.length > 0 && <p className="mt-4 text-xs text-muted">{t("requestNote")}</p>}
 
                     {showWaitlistPanel && waitlistDraft && waitlistDraft.start && waitlistDraft.end != null && (
                       <div className="mt-4 grid gap-3.5 border-t border-rule pt-4">

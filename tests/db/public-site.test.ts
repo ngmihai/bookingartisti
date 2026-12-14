@@ -127,12 +127,12 @@ test("loadMonthAvailability loads today's cutoff override and month-edge buffers
     const jan2027 = await loadMonthAvailability(db, ecouId, "2027-01", { now: Date.UTC(2026, 11, 1) });
     expect(jan2027?.leadingDays).toHaveLength(4);
     expect(jan2027?.days).toHaveLength(31);
-    expect(jan2027?.trailingDays).toHaveLength(0);
+    expect(jan2027?.trailingDays).toHaveLength(7);
 
     const feb2027 = await loadMonthAvailability(db, ecouId, "2027-02", { now: Date.UTC(2026, 11, 1) });
     expect(feb2027?.leadingDays).toHaveLength(0);
     expect(feb2027?.days).toHaveLength(28);
-    expect(feb2027?.trailingDays).toHaveLength(7);
+    expect(feb2027?.trailingDays).toHaveLength(14);
 
     const may2027 = await loadMonthAvailability(db, ecouId, "2027-05", { now: Date.UTC(2026, 11, 1) });
     expect((may2027?.leadingDays.length ?? 0) + (may2027?.days.length ?? 0) + (may2027?.trailingDays.length ?? 0)).toBe(42);

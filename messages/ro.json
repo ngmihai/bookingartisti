@@ -163,6 +163,7 @@
     "queueCount": "{count, plural, =0 {Ești primul pe lista de așteptare pentru această zi.} one {# persoană în fața ta pe lista de așteptare.} few {# persoane în fața ta pe lista de așteptare.} other {# de persoane în fața ta pe lista de așteptare.}}",
     "gigCities": "Deja ocupat în {cities} în alt interval — orele de mai jos rămân libere.",
     "freeWindow": "Liber {range}",
+    "availableWindows": "Ferestre libere",
     "timelineLabel": "Programul zilei ({start} – {end})",
     "timelineFree": "Liber",
     "timelineBusy": "Ocupat",

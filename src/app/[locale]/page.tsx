@@ -52,7 +52,7 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
               href={getPathname({ locale, href: "/artists" })}>
               {t("browse")} <span aria-hidden="true">→</span>
             </a>
-            <a className="month-link inline-flex min-h-11 items-center"
+            <a className="secondary inline-flex items-center"
               href={getPathname({ locale, href: "/my-bookings" })}>
               {t("myBookings")}
             </a>
