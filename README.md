@@ -7,8 +7,8 @@ sensitive fields and light-mode Romanian PDFs, manual avans (`markAvansPaid()`),
 client "My bookings" portal, waiting list with FIFO promotion & scheduled
 sweep/retention jobs, outbound RFC 5545 ICS feeds per artist, legacy WordPress
 redirects & import CLI, and production security headers.
-See [the plan](docs/PLAN.md), [operations & testing runbook](docs/RUNBOOK.md),
-and [agent instructions](AGENTS.md).
+See [the plan](docs/PLAN.md), [step-by-step testing guide](docs/HOW_TO_TEST.md),
+[operations & staging runbook](docs/RUNBOOK.md), and [agent instructions](AGENTS.md).
 
 ## Local setup
 
