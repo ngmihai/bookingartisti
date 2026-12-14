@@ -10,7 +10,11 @@
     "dashboard": "Panou de control",
     "access": "Acces artiști",
     "browse": "Artiști",
-    "myBookings": "Rezervările mele"
+    "myBookings": "Rezervările mele",
+    "errorTitle": "Pagina nu a putut fi încărcată",
+    "errorDescription": "A apărut o problemă temporară la conectarea cu serverul. Încearcă din nou în câteva secunde.",
+    "retry": "Încearcă din nou",
+    "backHome": "Înapoi la prima pagină"
   },
   "Language": {
     "label": "Limbă",

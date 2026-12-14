@@ -10,7 +10,11 @@
     "dashboard": "Dashboard",
     "access": "Artist sign-in",
     "browse": "Artists",
-    "myBookings": "My bookings"
+    "myBookings": "My bookings",
+    "errorTitle": "This page could not be loaded",
+    "errorDescription": "There was a temporary problem connecting to the server. Please try again in a moment.",
+    "retry": "Try again",
+    "backHome": "Back to home"
   },
   "Language": {
     "label": "Language",
