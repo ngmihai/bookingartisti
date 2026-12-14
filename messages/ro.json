@@ -68,6 +68,7 @@
     "sendInvite": "Trimite invitația",
     "resend": "Retrimite invitația",
     "active": "Activ",
+    "accountPending": "Cont neactivat",
     "invited": "Invitație trimisă",
     "notSent": "Așteaptă un minut înainte de a încerca din nou.",
     "deliveryFailed": "Profilul există, dar invitația nu a fost trimisă. Retrimite invitația din lista artiștilor.",

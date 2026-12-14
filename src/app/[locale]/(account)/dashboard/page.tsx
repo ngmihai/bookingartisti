@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { ArtistAvatar } from "@/components/artist-photo";
 import { InviteForm, ResendButton } from "@/components/invite-form";
 import { Link, redirect } from "@/i18n/navigation";
 import { listArtists } from "@/server/artists";
@@ -32,7 +33,14 @@ export default async function Dashboard() {
             {roster.map((item) => (
               <li key={item.id} className="flex flex-wrap items-center justify-between gap-4 border-b border-rule py-5">
                 <Link href={{ pathname: "/dashboard/[id]", params: { id: item.id } }} className="group flex min-w-0 flex-1 items-center gap-3">
-                  <span aria-hidden="true" className="monogram">{item.displayName.slice(0, 1)}</span>
+                  <ArtistAvatar
+                    photoId={item.photoId}
+                    alt={item.altText}
+                    displayName={item.displayName}
+                    size={44}
+                    className="size-11 shrink-0 rounded-full object-cover"
+                    monogramClassName="monogram size-11"
+                  />
                   <span className="min-w-0 break-words">
                     <strong className="group-hover:underline">{item.displayName}</strong>
                     <span className="block text-sm text-muted">{item.slug}</span>
@@ -40,7 +48,14 @@ export default async function Dashboard() {
                 </Link>
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="genre">{t(item.isPublic ? "published" : "draft")}</span>
-                  {item.verified ? <span className="text-sm text-muted">{t("active")}</span> : <ResendButton id={item.id} />}
+                  {item.verified ? (
+                    <span className="text-sm text-muted">{t("active")}</span>
+                  ) : (
+                    <>
+                      <span className="text-sm text-muted">{t("accountPending")}</span>
+                      <ResendButton id={item.id} />
+                    </>
+                  )}
                 </div>
               </li>
             ))}

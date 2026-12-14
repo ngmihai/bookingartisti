@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import type { InviteInput } from "../artist-schema";
 import type { Database } from "./db";
-import { artists, artistSettings, users } from "./db/schema";
+import { artistMedia, artists, artistSettings, users } from "./db/schema";
 
 export type Actor = Pick<typeof users.$inferSelect, "id" | "role">;
 
@@ -14,7 +14,11 @@ export async function listArtists(db: Database, actor: Actor) {
   return db.select({
     id: artists.id, displayName: artists.displayName, slug: artists.slug,
     isPublic: artists.isPublic, verified: users.emailVerified,
-  }).from(artists).innerJoin(users, eq(users.id, artists.userId)).orderBy(asc(artists.displayName));
+    photoId: artists.profileImageId, altText: artistMedia.altText,
+  }).from(artists)
+    .innerJoin(users, eq(users.id, artists.userId))
+    .leftJoin(artistMedia, and(eq(artists.profileImageId, artistMedia.id), eq(artistMedia.artistId, artists.id)))
+    .orderBy(asc(artists.displayName));
 }
 
 export async function createArtist(db: Database, actor: Actor, input: InviteInput) {

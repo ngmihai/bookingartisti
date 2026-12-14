@@ -68,6 +68,7 @@
     "sendInvite": "Send invitation",
     "resend": "Resend invitation",
     "active": "Active",
+    "accountPending": "Account not activated",
     "invited": "Invitation sent",
     "notSent": "Please wait a minute before trying again.",
     "deliveryFailed": "The profile exists, but delivery failed. Resend the invitation from the roster.",

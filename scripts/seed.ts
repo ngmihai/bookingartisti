@@ -38,14 +38,20 @@ if (process.env.NODE_ENV === "production" || process.env.ALLOW_DEMO_DATA !== "tr
 void databaseTask("Seed", async (db) => {
   await db.transaction(async (tx) => {
     await tx.insert(users).values({
-      id: adminId, email: "admin@example.invalid", name: "Admin Demo", role: "admin", status: "active",
-    }).onConflictDoNothing();
+      id: adminId, email: "admin@example.invalid", name: "Admin Demo", role: "admin", status: "active", emailVerified: true,
+    }).onConflictDoUpdate({
+      target: users.id,
+      set: { emailVerified: true },
+    });
 
     for (const performer of performers) {
       await tx.insert(users).values({
         id: performer.userId, name: performer.displayName, email: `${performer.slug}@example.invalid`,
-        role: "artist", status: "active",
-      }).onConflictDoNothing();
+        role: "artist", status: "active", emailVerified: true,
+      }).onConflictDoUpdate({
+        target: users.id,
+        set: { emailVerified: true },
+      });
       await tx.insert(artists).values({
         id: performer.id, userId: performer.userId, slug: performer.slug,
         displayName: performer.displayName, baseCity: performer.baseCity,
