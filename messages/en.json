@@ -145,6 +145,7 @@
     "legend": "Status legend",
     "previous": "Previous month",
     "next": "Next month",
+    "switchedMonth": "Switched to {month}",
     "monday": "Monday",
     "tuesday": "Tuesday",
     "wednesday": "Wednesday",

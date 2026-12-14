@@ -145,6 +145,7 @@
     "legend": "Legendă statusuri",
     "previous": "Luna anterioară",
     "next": "Luna următoare",
+    "switchedMonth": "Mutat la {month}",
     "monday": "Luni",
     "tuesday": "Marți",
     "wednesday": "Miercuri",

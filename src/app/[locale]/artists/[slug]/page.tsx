@@ -102,7 +102,9 @@ export default async function ArtistPage({ params, searchParams }: PageProps<"/[
           artistName={artist.displayName}
           month={calendar.month}
           today={calendar.today}
+          leadingDays={calendar.leadingDays}
           days={calendar.days}
+          trailingDays={calendar.trailingDays}
           stepMinutes={calendar.slotStepMinutes}
           minMinutes={calendar.minGigMinutes}
           previousMonth={previousMonth}

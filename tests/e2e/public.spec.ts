@@ -139,6 +139,13 @@ test("visitors can browse published artists, partial gig cities, pending days an
     await expect(page.getByText("Already booked")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add to request" }).first()).toBeVisible();
 
+    // Adjacent-month days show real status, stay within a 5-row grid for 2027-02, and switch months when clicked.
+    await page.goto("/artisti/demo-ecou?month=2027-02");
+    await page.getByRole("button", { name: /6 martie Disponibil/i }).click();
+    await expect(page).toHaveURL(/\/artisti\/demo-ecou\?month=2027-03$/);
+    await expect(page.getByText(/Mutat la martie 2027/i)).toBeVisible();
+    await expect(page.getByRole("heading", { name: /6 martie/i })).toBeVisible();
+
     const sitemap = await request.get("/sitemap.xml");
     expect(sitemap.status()).toBe(200);
     const xml = await sitemap.text();

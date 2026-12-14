@@ -136,6 +136,11 @@ export async function loadMonthAvailability(
   const yearMonth = Temporal.PlainYearMonth.from(month);
   const first = yearMonth.toPlainDate({ day: 1 });
   const last = first.add({ days: yearMonth.daysInMonth - 1 });
+  const offset = first.dayOfWeek - 1;
+  const totalCells = Math.max(35, Math.ceil((offset + yearMonth.daysInMonth) / 7) * 7);
+  const trailingCount = totalCells - offset - yearMonth.daysInMonth;
+  const gridFirst = first.subtract({ days: offset });
+  const gridLast = last.add({ days: trailingCount });
   const todayLocal = localDateAt(now).toString();
   const [weekly, overrides] = await Promise.all([
     db.select().from(availabilityRules).where(eq(availabilityRules.artistId, artist.id)),
@@ -147,8 +152,8 @@ export async function loadMonthAvailability(
       eq(dateOverrides.artistId, artist.id),
       or(
         and(
-          gte(dateOverrides.eventDate, first.subtract({ days: 1 }).toString()),
-          lte(dateOverrides.eventDate, last.add({ days: 1 }).toString()),
+          gte(dateOverrides.eventDate, gridFirst.subtract({ days: 1 }).toString()),
+          lte(dateOverrides.eventDate, gridLast.add({ days: 1 }).toString()),
         ),
         eq(dateOverrides.eventDate, todayLocal),
       ),
@@ -171,8 +176,8 @@ export async function loadMonthAvailability(
     })),
   };
 
-  const schedules = Array.from({ length: yearMonth.daysInMonth }, (_, index) => {
-    const date = first.add({ days: index }).toString();
+  const schedules = Array.from({ length: totalCells }, (_, index) => {
+    const date = gridFirst.add({ days: index }).toString();
     return { date, schedule: resolveSchedule(date, now, scheduleInput) };
   });
 
@@ -205,14 +210,14 @@ export async function loadMonthAvailability(
       eq(waitlistEntries.artistId, artist.id),
       inArray(waitlistEntries.status, ["waiting", "offered"]),
       isNotNull(waitlistEntries.emailVerifiedAt),
-      gte(waitlistEntries.eventDate, first.toString()),
-      lte(waitlistEntries.eventDate, last.toString()),
+      gte(waitlistEntries.eventDate, gridFirst.toString()),
+      lte(waitlistEntries.eventDate, gridLast.toString()),
     )).groupBy(waitlistEntries.eventDate),
   ]);
 
   const queueByDate = new Map(waitlistRows.map((row) => [row.eventDate, row.count]));
   const blocks: Slot[] = slots.map((slot) => ({ ...slot, expiresAt: slot.expiresAt?.getTime() }));
-  const days = schedules.map(({ date, schedule }) => {
+  const allDays = schedules.map(({ date, schedule }) => {
     const result = dayAvailability(schedule, blocks);
     const cities = result.status === "partial" && artist.showGigCity !== false
       ? gigCities(blocks, schedule.day, schedule.windows) : [];
@@ -233,6 +238,10 @@ export async function loadMonthAvailability(
     };
   });
 
+  const leadingDays = allDays.slice(0, offset);
+  const days = allDays.slice(offset, offset + yearMonth.daysInMonth);
+  const trailingDays = allDays.slice(offset + yearMonth.daysInMonth);
+
   const today = eventDateAt(now, {
     global: artist.global.dayCutoff,
     artist: artist.settings?.dayCutoff,
@@ -242,9 +251,11 @@ export async function loadMonthAvailability(
   return {
     month,
     today,
-    minGigMinutes: schedules[0].schedule.minGigMinutes,
-    slotStepMinutes: schedules[0].schedule.slotStepMinutes,
+    minGigMinutes: schedules[offset].schedule.minGigMinutes,
+    slotStepMinutes: schedules[offset].schedule.slotStepMinutes,
     waitlistEnabled: artist.waitlistEnabled !== false,
+    leadingDays,
     days,
+    trailingDays,
   };
 }

@@ -290,10 +290,13 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   font-weight: 450;
 }
 .day[data-outside="true"] {
-  color: color-mix(in srgb, var(--color-muted) 38%, transparent);
-  font-weight: 400;
-  pointer-events: none;
-  user-select: none;
+  opacity: .62;
+}
+.day[data-outside="true"]:not(:disabled):hover {
+  opacity: 1;
+}
+.day[data-outside="true"][data-status="unavailable"] {
+  opacity: .48;
 }
 .day[data-status="available"] { background: var(--available-bg); border-color: var(--available-line); }
 .day[data-status="available"] .day-dot { background: var(--available-dot); }

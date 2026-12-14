@@ -2,7 +2,7 @@
 
 import { Temporal } from "@js-temporal/polyfill";
 import { useLocale, useTranslations } from "next-intl";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { joinWaitlistAction, submitInquiryAction } from "@/app/booking-actions";
 import { Link, useRouter } from "@/i18n/navigation";
 import { isNextLocalDay, slotChoices } from "@/server/booking/choices";
@@ -45,14 +45,16 @@ function Chevron({ direction }: { direction: "left" | "right" }) {
 }
 
 export function AvailabilityCalendar({
-  slug, artistName, month, today, days, stepMinutes, minMinutes, previousMonth, nextMonth,
+  slug, artistName, month, today, leadingDays = [], days, trailingDays = [], stepMinutes, minMinutes, previousMonth, nextMonth,
   eventTypes, waitlistEnabled = true, turnstileSiteKey,
 }: {
   slug: string;
   artistName: string;
   month: string;
   today: string;
+  leadingDays?: PublicDay[];
   days: PublicDay[];
+  trailingDays?: PublicDay[];
   stepMinutes: number;
   minMinutes: number;
   previousMonth: string | null;
@@ -83,10 +85,12 @@ export function AvailabilityCalendar({
   const [waitlistFallbackSlot, setWaitlistFallbackSlot] = useState<SelectedInterval | null>(null);
   const [waitlistJoined, setWaitlistJoined] = useState<{ date: string; aheadCount: number } | null>(null);
   const [waitlistErrorKey, setWaitlistErrorKey] = useState<string | null>(null);
+  const [monthNotice, setMonthNotice] = useState<string | null>(null);
   const [submitting, startSubmit] = useTransition();
   const [joiningWaitlist, startJoinWaitlist] = useTransition();
   const sectionRef = useRef<HTMLElement>(null);
   const details = useRef<HTMLDivElement>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const step = stepMinutes * 60_000;
   const minimum = minMinutes * 60_000;
   const time = new Intl.DateTimeFormat(locale, { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: false });
@@ -95,16 +99,14 @@ export function AvailabilityCalendar({
   const atNoon = (date: string) => Temporal.PlainDate.from(date).toPlainDateTime("12:00")
     .toZonedDateTime(zone).epochMilliseconds;
   const heading = monthName.format(atNoon(`${month}-01`));
-  const firstDate = Temporal.PlainDate.from(days[0].date);
-  const offset = firstDate.dayOfWeek - 1;
-  const leadingDays = Array.from({ length: offset }, (_, index) => firstDate.subtract({ days: offset - index }));
-  const lastDate = Temporal.PlainDate.from(days[days.length - 1].date);
-  const trailingCount = Math.max(0, 42 - offset - days.length);
-  const trailingDays = Array.from({ length: trailingCount }, (_, index) => lastDate.add({ days: index + 1 }));
-  const open = days.find((day) => day.date === active);
+  const open = [...leadingDays, ...days, ...trailingDays].find((day) => day.date === active);
   const selectedEntries = Object.entries(selected).sort(([, a], [, b]) => a.start - b.start);
   const effectiveStep: 1 | 2 | 3 = stepIndex > 1 && selectedEntries.length === 0 && !waitlistFallbackSlot ? 1 : stepIndex;
   const selectedEventType = eventTypes.find((type) => type.id === formValues.eventTypeId) ?? eventTypes[0];
+
+  useEffect(() => () => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+  }, []);
 
   function goToStep(next: 1 | 2 | 3) {
     setStepIndex(next);
@@ -154,6 +156,15 @@ export function AvailabilityCalendar({
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       details.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
     });
+  }
+
+  function chooseOutsideDay(day: PublicDay) {
+    const targetMonth = day.date.slice(0, 7);
+    choose(day.date);
+    setMonthNotice(t("switchedMonth", { month: monthName.format(atNoon(`${targetMonth}-01`)) }));
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setMonthNotice(null), 3500);
+    router.push(monthLink(targetMonth), { scroll: false });
   }
 
   function handleInquirySubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -269,6 +280,35 @@ export function AvailabilityCalendar({
     { num: 3 as const, label: t("step3") },
   ];
 
+  function renderDay(day: PublicDay, outside: boolean) {
+    const number = Temporal.PlainDate.from(day.date).day;
+    const targetMonth = day.date.slice(0, 7);
+    const hasSelection = selectedEntries.some(([, item]) => item.eventDate === day.date);
+    const canJoinWaitlistOnUnavailable = Boolean(
+      waitlistEnabled
+      && day.status === "unavailable"
+      && day.hasConfirmedBlock
+      && (day.openWindows?.length ?? 0) > 0,
+    );
+    const monthReachable = !outside || targetMonth === previousMonth || targetMonth === nextMonth;
+    const interactive = monthReachable && (day.status !== "unavailable" || canJoinWaitlistOnUnavailable);
+    const label = outside ? `${longDay.format(atNoon(day.date))} ${t(day.status)}` : `${number} ${t(day.status)}`;
+    return (
+      <button key={day.date} type="button" className="day" data-status={day.status}
+        data-outside={outside || undefined}
+        data-active={active === day.date || undefined}
+        data-today={day.date === today || undefined}
+        data-selected={hasSelection || undefined}
+        aria-current={day.date === today ? "date" : undefined}
+        disabled={!interactive}
+        aria-pressed={active === day.date} aria-label={label}
+        onClick={() => (outside ? chooseOutsideDay(day) : choose(day.date))}>
+        <span className="day-number">{number}</span>
+        <span className="day-dot" aria-hidden="true" />
+      </button>
+    );
+  }
+
   const howItWorksCard = (
     <div className="panel hidden gap-3 text-sm lg:grid">
       <h4 className="font-bold tracking-tight">{tb("howItWorksTitle")}</h4>
@@ -371,9 +411,20 @@ export function AvailabilityCalendar({
 
           <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] lg:items-stretch lg:gap-8">
             <div role="group" aria-label={t("calendar")} className="panel flex flex-col">
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="text-lg font-bold tracking-tight capitalize sm:text-xl">{heading}</h3>
-                <div className="flex gap-2">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                  <h3 className="text-lg font-bold tracking-tight capitalize sm:text-xl">{heading}</h3>
+                  {monthNotice && (
+                    <span
+                      aria-live="polite"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-paper px-2.5 py-0.5 text-xs font-semibold text-ink"
+                    >
+                      <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
+                      {monthNotice}
+                    </span>
+                  )}
+                </div>
+                <div className="flex shrink-0 gap-2">
                   {previousMonth ? (
                     <Link scroll={false} className="icon-button" href={monthLink(previousMonth)}
                       aria-label={t("previous")} title={t("previous")}>
@@ -395,40 +446,9 @@ export function AvailabilityCalendar({
                 ))}
               </div>
               <div className="mt-1.5 grid grid-cols-7 gap-1 sm:gap-1.5">
-                {leadingDays.map((date) => (
-                  <span key={date.toString()} className="day" data-outside="true" aria-hidden="true">
-                    <span className="day-number">{date.day}</span>
-                  </span>
-                ))}
-                {days.map((day) => {
-                  const number = Temporal.PlainDate.from(day.date).day;
-                  const hasSelection = selectedEntries.some(([, item]) => item.eventDate === day.date);
-                  const canJoinWaitlistOnUnavailable = Boolean(
-                    waitlistEnabled
-                    && day.status === "unavailable"
-                    && day.hasConfirmedBlock
-                    && (day.openWindows?.length ?? 0) > 0,
-                  );
-                  const interactive = day.status !== "unavailable" || canJoinWaitlistOnUnavailable;
-                  return (
-                    <button key={day.date} type="button" className="day" data-status={day.status}
-                      data-active={active === day.date || undefined}
-                      data-today={day.date === today || undefined}
-                      data-selected={hasSelection || undefined}
-                      aria-current={day.date === today ? "date" : undefined}
-                      disabled={!interactive}
-                      aria-pressed={active === day.date} aria-label={`${number} ${t(day.status)}`}
-                      onClick={() => choose(day.date)}>
-                      <span className="day-number">{number}</span>
-                      <span className="day-dot" aria-hidden="true" />
-                    </button>
-                  );
-                })}
-                {trailingDays.map((date) => (
-                  <span key={date.toString()} className="day" data-outside="true" aria-hidden="true">
-                    <span className="day-number">{date.day}</span>
-                  </span>
-                ))}
+                {leadingDays.map((day) => renderDay(day, true))}
+                {days.map((day) => renderDay(day, false))}
+                {trailingDays.map((day) => renderDay(day, true))}
               </div>
 
               <div className="mt-auto pt-5">
