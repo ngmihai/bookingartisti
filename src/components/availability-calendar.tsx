@@ -95,7 +95,12 @@ export function AvailabilityCalendar({
   const atNoon = (date: string) => Temporal.PlainDate.from(date).toPlainDateTime("12:00")
     .toZonedDateTime(zone).epochMilliseconds;
   const heading = monthName.format(atNoon(`${month}-01`));
-  const offset = Temporal.PlainDate.from(days[0].date).dayOfWeek - 1;
+  const firstDate = Temporal.PlainDate.from(days[0].date);
+  const offset = firstDate.dayOfWeek - 1;
+  const leadingDays = Array.from({ length: offset }, (_, index) => firstDate.subtract({ days: offset - index }));
+  const lastDate = Temporal.PlainDate.from(days[days.length - 1].date);
+  const trailingCount = Math.max(0, 42 - offset - days.length);
+  const trailingDays = Array.from({ length: trailingCount }, (_, index) => lastDate.add({ days: index + 1 }));
   const open = days.find((day) => day.date === active);
   const selectedEntries = Object.entries(selected).sort(([, a], [, b]) => a.start - b.start);
   const effectiveStep: 1 | 2 | 3 = stepIndex > 1 && selectedEntries.length === 0 && !waitlistFallbackSlot ? 1 : stepIndex;
@@ -390,7 +395,11 @@ export function AvailabilityCalendar({
                 ))}
               </div>
               <div className="mt-1.5 grid grid-cols-7 gap-1 sm:gap-1.5">
-                {Array.from({ length: offset }, (_, index) => <span key={`empty-${index}`} aria-hidden="true" />)}
+                {leadingDays.map((date) => (
+                  <span key={date.toString()} className="day" data-outside="true" aria-hidden="true">
+                    <span className="day-number">{date.day}</span>
+                  </span>
+                ))}
                 {days.map((day) => {
                   const number = Temporal.PlainDate.from(day.date).day;
                   const hasSelection = selectedEntries.some(([, item]) => item.eventDate === day.date);
@@ -415,6 +424,11 @@ export function AvailabilityCalendar({
                     </button>
                   );
                 })}
+                {trailingDays.map((date) => (
+                  <span key={date.toString()} className="day" data-outside="true" aria-hidden="true">
+                    <span className="day-number">{date.day}</span>
+                  </span>
+                ))}
               </div>
 
               <div className="mt-auto pt-5">

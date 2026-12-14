@@ -289,6 +289,12 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   color: color-mix(in srgb, var(--color-muted) 65%, transparent);
   font-weight: 450;
 }
+.day[data-outside="true"] {
+  color: color-mix(in srgb, var(--color-muted) 38%, transparent);
+  font-weight: 400;
+  pointer-events: none;
+  user-select: none;
+}
 .day[data-status="available"] { background: var(--available-bg); border-color: var(--available-line); }
 .day[data-status="available"] .day-dot { background: var(--available-dot); }
 .day[data-status="partial"] { background: var(--partial-bg); border-color: var(--partial-line); }
