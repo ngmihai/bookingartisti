@@ -1,0 +1,12 @@
+[
+  {
+    "source": "/artist/:slug",
+    "destination": "/artisti/:slug",
+    "permanent": true
+  },
+  {
+    "source": "/en/artist/:slug",
+    "destination": "/en/artists/:slug",
+    "permanent": true
+  }
+]

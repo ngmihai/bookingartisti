@@ -46,6 +46,7 @@ import {
   withdrawWaitlistEntry,
 } from "@/server/booking/waitlist";
 import { getDb } from "@/server/db";
+import { checkRateLimit } from "@/server/rate-limit";
 
 const ipSchema = z.union([z.ipv4(), z.ipv6()]);
 
@@ -72,8 +73,12 @@ function revalidateBookingViews() {
 export async function submitInquiryAction(raw: unknown) {
   const parsed = inquirySchema.safeParse(raw);
   if (!parsed.success) return { ok: false as const, code: "invalid_input" as const };
+  const meta = await requestMeta();
+  if (meta.ip && !checkRateLimit(`sa:inquiry:${meta.ip}`, { limit: 30, windowMs: 10 * 60_000 }).allowed) {
+    return { ok: false as const, code: "too_many_holds" as const };
+  }
   try {
-    const result = await createInquiry(getDb(), parsed.data, await requestMeta());
+    const result = await createInquiry(getDb(), parsed.data, meta);
     if (result.ok) revalidateBookingViews();
     return result;
   } catch {
@@ -253,8 +258,13 @@ export async function requestClientPortalAction(rawEmail: unknown) {
   const parsed = clientLookupSchema.safeParse({ email: rawEmail });
   if (!parsed.success) return { ok: false as const, code: "invalid_email" as const };
   const locale = await getLocale();
+  const meta = await requestMeta();
+  if (meta.ip && !checkRateLimit(`sa:portal:${meta.ip}`, { limit: 20, windowMs: 10 * 60_000 }).allowed) {
+    // Still return generic ok to prevent enumeration / abuse.
+    return { ok: true as const };
+  }
   try {
-    await requestClientPortalLink(getDb(), parsed.data.email, locale, await requestMeta());
+    await requestClientPortalLink(getDb(), parsed.data.email, locale, meta);
     return { ok: true as const };
   } catch {
     return { ok: false as const, code: "failed" as const };
@@ -298,8 +308,12 @@ export async function withdrawWaitlistFromPortalAction(rawToken: string, entryId
 export async function joinWaitlistAction(raw: unknown) {
   const parsed = waitlistJoinSchema.safeParse(raw);
   if (!parsed.success) return { ok: false as const, code: "invalid_input" as const };
+  const meta = await requestMeta();
+  if (meta.ip && !checkRateLimit(`sa:waitlist:${meta.ip}`, { limit: 30, windowMs: 10 * 60_000 }).allowed) {
+    return { ok: false as const, code: "too_many_entries" as const };
+  }
   try {
-    const result = await joinWaitlist(getDb(), parsed.data, await requestMeta());
+    const result = await joinWaitlist(getDb(), parsed.data, meta);
     if (result.ok) revalidateBookingViews();
     return result;
   } catch {

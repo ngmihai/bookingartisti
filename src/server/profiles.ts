@@ -18,7 +18,7 @@ export async function loadProfile(db: Reader, actor: Actor, id: string, locale: 
     whatsappPhone: artists.whatsappPhone, isPublic: artists.isPublic, revision: artists.profileRevision,
     photoId: artistMedia.id, altText: artistMedia.altText, showGigCity: artistSettings.showGigCity,
     notifyEmail: artistSettings.notifyEmail, notifyWhatsapp: artistSettings.notifyWhatsapp,
-    waitlistEnabled: artistSettings.waitlistEnabled,
+    waitlistEnabled: artistSettings.waitlistEnabled, icsTokenHash: artistSettings.icsTokenHash,
   }).from(artists).leftJoin(artistMedia, and(
     eq(artists.profileImageId, artistMedia.id), eq(artists.id, artistMedia.artistId),
   )).leftJoin(artistSettings, eq(artistSettings.artistId, artists.id)).where(artistScope(actor, id));
@@ -35,12 +35,14 @@ export async function loadProfile(db: Reader, actor: Actor, id: string, locale: 
   for (const item of labels) {
     if (item.locale === locale || !catalogue.has(item.genreId)) catalogue.set(item.genreId, item.label);
   }
+  const { icsTokenHash, ...artistRest } = artist;
   return {
-    ...artist,
+    ...artistRest,
     showGigCity: artist.showGigCity ?? true,
     notifyEmail: artist.notifyEmail ?? true,
     notifyWhatsapp: artist.notifyWhatsapp ?? true,
     waitlistEnabled: artist.waitlistEnabled ?? true,
+    hasIcsToken: Boolean(icsTokenHash),
     bioRo: translations.find((row) => row.locale === "ro")?.bio ?? "",
     bioEn: translations.find((row) => row.locale === "en")?.bio ?? "",
     links,

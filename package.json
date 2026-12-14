@@ -16,6 +16,7 @@
     "test:db": "node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run tests/db",
     "test:e2e": "playwright test",
     "admin:create": "node --env-file-if-exists=.env --import tsx scripts/create-admin.ts",
+    "import:wp": "node --env-file-if-exists=.env --import tsx scripts/import-wordpress.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env --import tsx scripts/migrate.ts",
     "db:seed": "node --env-file-if-exists=.env --import tsx scripts/seed.ts"

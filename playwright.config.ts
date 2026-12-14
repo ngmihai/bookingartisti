@@ -25,7 +25,7 @@ export default defineConfig({
       testMatch: "waitlist-portal.spec.ts",
       use: { ...devices["Desktop Chrome"] },
     },
-    { name: "mobile", testIgnore: /artists\.spec\.ts|booking-flow\.spec\.ts|waitlist-portal\.spec\.ts/, use: { ...devices["Pixel 7"] } },
+    { name: "mobile", testIgnore: /artists\.spec\.ts|booking-flow\.spec\.ts|waitlist-portal\.spec\.ts|launch\.spec\.ts/, use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
     command: "npm run start -- --hostname localhost --port 3100",

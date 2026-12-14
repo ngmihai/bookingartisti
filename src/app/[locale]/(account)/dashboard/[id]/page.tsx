@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { z } from "zod";
+import { CalendarSyncCard } from "@/components/calendar-sync-card";
 import { ProfileForm } from "@/components/profile-form";
 import { Link, redirect } from "@/i18n/navigation";
 import { getActor } from "@/server/auth";
@@ -20,6 +21,7 @@ export default async function ProfilePage({ params }: PageProps<"/[locale]/dashb
     <>
       {actor.role === "admin" && <Link className="text-link mb-5 self-start" href="/dashboard">← {t("roster")}</Link>}
       <ProfileForm key={profile.id} profile={profile} canPublish={actor.role === "admin"} />
+      <CalendarSyncCard artistId={profile.id} initialHasToken={profile.hasIcsToken} />
     </>
   );
 }

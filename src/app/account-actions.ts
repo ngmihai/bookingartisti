@@ -9,6 +9,7 @@ import { emailSchema, inviteSchema, profileSchema } from "@/artist-schema";
 import { redirect } from "@/i18n/navigation";
 import { auth, getActor, sendAccessLink } from "@/server/auth";
 import { createArtist } from "@/server/artists";
+import { revokeArtistIcsToken, rotateArtistIcsToken } from "@/server/booking/ics";
 import { getDb } from "@/server/db";
 import { artists, users } from "@/server/db/schema";
 import { saveProfile, setArtistVisibility } from "@/server/profiles";
@@ -117,5 +118,37 @@ export async function toggleArtistVisibility(id: string, revision: number, isPub
     return result;
   } catch {
     return "failed";
+  }
+}
+
+export async function rotateIcsTokenAction(artistId: string) {
+  const actor = await getActor();
+  if (!actor || !z.uuid().safeParse(artistId).success) {
+    return { ok: false as const, code: "forbidden" as const };
+  }
+  try {
+    const result = await rotateArtistIcsToken(getDb(), actor, artistId, {
+      requestId: crypto.randomUUID(),
+    });
+    if (result.ok) revalidatePath("/[locale]/dashboard/[id]", "page");
+    return result;
+  } catch {
+    return { ok: false as const, code: "failed" as const };
+  }
+}
+
+export async function revokeIcsTokenAction(artistId: string) {
+  const actor = await getActor();
+  if (!actor || !z.uuid().safeParse(artistId).success) {
+    return { ok: false as const, code: "forbidden" as const };
+  }
+  try {
+    const result = await revokeArtistIcsToken(getDb(), actor, artistId, {
+      requestId: crypto.randomUUID(),
+    });
+    if (result.ok) revalidatePath("/[locale]/dashboard/[id]", "page");
+    return result;
+  } catch {
+    return { ok: false as const, code: "failed" as const };
   }
 }

@@ -132,9 +132,26 @@ test("end-to-end M5 booking flow: inquiry -> artist token confirm -> contract PD
     // 6. Share link reflects the final Confirmed status.
     await page.goto(shareUrl);
     await expect(page.getByText("Confirmat", { exact: true })).toBeVisible();
+
+    // 7. Admin generates outbound ICS calendar feed from artist dashboard and fetches confirmed event.
+    await artistPage.goto("/en/dashboard/00000000-0000-4000-8000-000000000012");
+    await artistPage.getByRole("button", { name: /Generate calendar link|Rotate link/ }).click();
+    const icsUrl = (await artistPage.locator("code").textContent())?.trim() ?? "";
+    expect(icsUrl).toMatch(/\/api\/v1\/calendar\/[A-Za-z0-9_-]+\/feed\.ics$/);
+    const icsRes = await request.get(icsUrl);
+    expect(icsRes.status()).toBe(200);
+    const icsBody = await icsRes.text();
+    expect(icsBody).toContain(reference);
+    expect(icsBody).toContain("STATUS:CONFIRMED");
+    expect(icsBody).not.toContain("Andrei Popescu");
+    expect(icsBody).not.toContain(clientEmail);
+    await artistPage.getByRole("button", { name: "Revoke link" }).click();
+    await expect(artistPage.getByText("Calendar feed link revoked.")).toBeVisible();
+    expect((await request.get(icsUrl)).status()).toBe(404);
   } finally {
     mail.close();
     await artistContext.close();
+    await sql`UPDATE artist_settings SET ics_token_hash = NULL WHERE artist_id = '00000000-0000-4000-8000-000000000012'`;
     if (bookingId) {
       const pdfs = await sql<{ pdf_key: string | null }[]>`SELECT pdf_key FROM contracts WHERE booking_id = ${bookingId}`;
       await sql`DELETE FROM payments WHERE booking_id = ${bookingId}`;

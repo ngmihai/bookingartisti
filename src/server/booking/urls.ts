@@ -42,3 +42,7 @@ export function waitlistWithdrawUrl(locale: Locale, token: string) {
   const path = locale === "en" ? "/en/waitlist/withdraw" : "/lista-asteptare/retragere";
   return `${new URL(path, publicOrigin()).href}#${token}`;
 }
+
+export function artistIcsFeedUrl(token: string) {
+  return new URL(`/api/v1/calendar/${token}/feed.ics`, publicOrigin()).href;
+}

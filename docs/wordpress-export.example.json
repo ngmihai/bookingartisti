@@ -1,0 +1,39 @@
+{
+  "artists": [
+    {
+      "email": "trupa-exemplu@example.invalid",
+      "slug": "trupa-exemplu",
+      "displayName": "Trupa Exemplu",
+      "baseCity": "București",
+      "whatsappPhone": "+40700000099",
+      "isPublic": false,
+      "bioRo": "Biografie de exemplu pentru import.",
+      "bioEn": "Example biography for WordPress import.",
+      "genres": ["jazz"],
+      "links": [
+        { "kind": "website", "url": "https://example.invalid" }
+      ],
+      "weeklyRules": [
+        { "weekday": 5, "isAvailable": true, "windowStart": "18:00", "windowEnd": "23:30" },
+        { "weekday": 6, "isAvailable": true, "windowStart": "16:00", "windowEnd": "23:30" }
+      ]
+    }
+  ],
+  "bookings": [
+    {
+      "reference": "WP-2027-001",
+      "artistSlug": "trupa-exemplu",
+      "eventDate": "2027-07-10",
+      "startTime": "20:00",
+      "endTime": "01:00",
+      "locationCity": "Brașov",
+      "locationVenue": "Salon Exemplu",
+      "eventTypeKey": "wedding",
+      "clientName": "Client Exemplu",
+      "clientEmail": "client-exemplu@example.invalid",
+      "clientPhone": "+40700000088",
+      "clientLocale": "ro",
+      "status": "confirmed"
+    }
+  ]
+}

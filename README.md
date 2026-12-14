@@ -1,14 +1,14 @@
 # BookingArtisti.com
 
-M6 (plus Pre-M6 mobile UX & client portal): waiting list with email
-verification, FIFO promotion under the Postgres exclusion constraint, offer
-claim/lapse/withdraw flows, audited manual overrides, idempotent scheduled
-sweep and GDPR retention jobs (`CRON_SECRET` + `vercel.json`), per-artist
-notification toggles (`notify_email`, `notify_whatsapp`, `waitlist_enabled`),
-and a passwordless Client "My Reservations" portal (`/rezervarile-mele` &
-`/en/my-bookings`) built on Next.js, TypeScript, Tailwind, next-intl and
-Drizzle/Postgres.
-See [the plan](docs/PLAN.md) and [agent instructions](AGENTS.md).
+Phase 1 MVP (M1–M7 complete): artist profiles & availability engine, WhatsApp
+(`wa.me`) inquiries guarded by a Postgres GiST exclusion constraint, artist
+confirmation links, configurable click-through contracts with AES-256-GCM
+sensitive fields and light-mode Romanian PDFs, manual avans (`markAvansPaid()`),
+client "My bookings" portal, waiting list with FIFO promotion & scheduled
+sweep/retention jobs, outbound RFC 5545 ICS feeds per artist, legacy WordPress
+redirects & import CLI, and production security headers.
+See [the plan](docs/PLAN.md), [operations & testing runbook](docs/RUNBOOK.md),
+and [agent instructions](AGENTS.md).
 
 ## Local setup
 
@@ -130,6 +130,11 @@ milliseconds. The result also includes `status`, `minGigMinutes` and
   (ISO weekday 6, Europe/Bucharest). It refreshes the dates of the reserved
   `DEMO-LIVE` partial day and `DEMO-INQUIRY` fixture and renews the inquiry
   hold. Rerun it before database tests on an older development database.
+- `npm run import:wp -- --file=docs/wordpress-export.example.json --dry-run`
+  validates a WordPress JSON export without writing to Postgres; omit
+  `--dry-run` to import artists and confirmed bookings idempotently.
+- Add legacy WordPress URL redirects in `config/redirects.json` and follow
+  [docs/RUNBOOK.md](docs/RUNBOOK.md) for staging tests and Hostinger DNS cutover.
 
 ## Checks
 
