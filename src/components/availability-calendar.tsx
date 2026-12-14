@@ -7,7 +7,9 @@ import { joinWaitlistAction, submitInquiryAction } from "@/app/booking-actions";
 import { Link, useRouter } from "@/i18n/navigation";
 import { isNextLocalDay, slotChoices } from "@/server/booking/choices";
 import type { DateStatus, Interval } from "@/server/booking/intervals";
+import { PhoneInput } from "./phone-input";
 import { saveRecentShare } from "./recent-shares";
+import { TurnstileWidget } from "./turnstile-widget";
 
 export type PublicDay = {
   date: string;
@@ -190,6 +192,7 @@ export function AvailabilityCalendar({
       message: formValues.message,
       locale,
       turnstileToken: String(form.get("cf-turnstile-response") ?? "") || undefined,
+      website: String(form.get("website") ?? "") || undefined,
     };
 
     startSubmit(async () => {
@@ -231,6 +234,7 @@ export function AvailabilityCalendar({
       clientPhone: String(form.get("clientPhone") ?? ""),
       locale,
       turnstileToken: String(form.get("cf-turnstile-response") ?? "") || undefined,
+      website: String(form.get("website") ?? "") || undefined,
     };
 
     startJoinWaitlist(async () => {
@@ -241,6 +245,8 @@ export function AvailabilityCalendar({
         return;
       }
       const map: Record<string, string> = {
+        already_booked: "alreadyBooked",
+        duplicate_contact: "duplicateContact",
         already_waiting: "alreadyOnList",
         waitlist_disabled: "waitlistDisabled",
         too_many_entries: "tooManyEntries",
@@ -800,18 +806,28 @@ export function AvailabilityCalendar({
                               <label className="field">{tb("email")}
                                 <input type="email" name="clientEmail" required maxLength={254} autoComplete="email" />
                               </label>
-                              <label className="field">{tb("phone")}
-                                <input type="tel" name="clientPhone" required minLength={7} maxLength={32} autoComplete="tel" />
-                              </label>
-                              {turnstileSiteKey && (
-                                <div className="cf-turnstile" data-sitekey={turnstileSiteKey} />
-                              )}
+                              <PhoneInput
+                                name="clientPhone"
+                                label={tb("phone")}
+                                countryCodeLabel={tb("countryCode")}
+                                locale={locale}
+                                required
+                              />
+                              <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hp-field" />
+                              {turnstileSiteKey && <TurnstileWidget siteKey={turnstileSiteKey} />}
                               {waitlistErrorKey && (
-                                <p role="alert" className="text-sm font-semibold text-accent">
-                                  {waitlistErrorKey === "botCheckFailed" || waitlistErrorKey === "failed"
-                                    ? tb(waitlistErrorKey as "failed")
-                                    : tw(waitlistErrorKey as "alreadyOnList")}
-                                </p>
+                                <div role="alert" className="grid gap-1 text-sm font-semibold text-accent">
+                                  <p>
+                                    {waitlistErrorKey === "botCheckFailed" || waitlistErrorKey === "failed"
+                                      ? tb(waitlistErrorKey as "failed")
+                                      : tw(waitlistErrorKey as "alreadyOnList")}
+                                  </p>
+                                  {waitlistErrorKey === "alreadyBooked" && (
+                                    <Link href="/my-bookings" className="text-link w-fit text-xs">
+                                      {tw("checkMyBookings")} <span aria-hidden="true">→</span>
+                                    </Link>
+                                  )}
+                                </div>
                               )}
                               <button type="submit" className="primary mt-1 w-full" disabled={joiningWaitlist}>
                                 {joiningWaitlist ? tw("joining") : tw("joinButton")}
@@ -987,18 +1003,15 @@ export function AvailabilityCalendar({
                     onChange={(event) => setFormValues((prev) => ({ ...prev, clientEmail: event.target.value }))}
                   />
                 </label>
-                <label className="field">{tb("phone")}
-                  <input
-                    type="tel"
-                    name="clientPhone"
-                    required
-                    minLength={7}
-                    maxLength={32}
-                    autoComplete="tel"
-                    value={formValues.clientPhone}
-                    onChange={(event) => setFormValues((prev) => ({ ...prev, clientPhone: event.target.value }))}
-                  />
-                </label>
+                <PhoneInput
+                  name="clientPhone"
+                  label={tb("phone")}
+                  countryCodeLabel={tb("countryCode")}
+                  locale={locale}
+                  value={formValues.clientPhone}
+                  onChange={(e164) => setFormValues((prev) => ({ ...prev, clientPhone: e164 }))}
+                  required
+                />
               </div>
               <label className="field">{tb("message")}
                 <textarea
@@ -1165,9 +1178,8 @@ export function AvailabilityCalendar({
                   </ul>
                   <p className="text-xs text-muted">{t("timezone")}</p>
 
-                  {turnstileSiteKey && (
-                    <div className="cf-turnstile" data-sitekey={turnstileSiteKey} />
-                  )}
+                  <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hp-field" />
+                  {turnstileSiteKey && <TurnstileWidget siteKey={turnstileSiteKey} />}
                   {errorKey && (
                     <p role="alert" className="text-sm font-semibold text-accent">{tb(errorKey as "failed")}</p>
                   )}
@@ -1200,16 +1212,29 @@ export function AvailabilityCalendar({
                   <input type="email" name="clientEmail" required maxLength={254} autoComplete="email"
                     defaultValue={formValues.clientEmail} />
                 </label>
-                <label className="field">{tb("phone")}
-                  <input type="tel" name="clientPhone" required minLength={7} maxLength={32} autoComplete="tel"
-                    defaultValue={formValues.clientPhone} />
-                </label>
+                <PhoneInput
+                  name="clientPhone"
+                  label={tb("phone")}
+                  countryCodeLabel={tb("countryCode")}
+                  locale={locale}
+                  defaultValue={formValues.clientPhone}
+                  required
+                />
+                <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hp-field" />
+                {turnstileSiteKey && <TurnstileWidget siteKey={turnstileSiteKey} />}
                 {waitlistErrorKey && (
-                  <p role="alert" className="text-sm font-semibold text-accent">
-                    {waitlistErrorKey === "botCheckFailed" || waitlistErrorKey === "failed"
-                      ? tb(waitlistErrorKey as "failed")
-                      : tw(waitlistErrorKey as "alreadyOnList")}
-                  </p>
+                  <div role="alert" className="grid gap-1 text-sm font-semibold text-accent">
+                    <p>
+                      {waitlistErrorKey === "botCheckFailed" || waitlistErrorKey === "failed"
+                        ? tb(waitlistErrorKey as "failed")
+                        : tw(waitlistErrorKey as "alreadyOnList")}
+                    </p>
+                    {waitlistErrorKey === "alreadyBooked" && (
+                      <Link href="/my-bookings" className="text-link w-fit text-xs">
+                        {tw("checkMyBookings")} <span aria-hidden="true">→</span>
+                      </Link>
+                    )}
+                  </div>
                 )}
                 <button type="submit" className="primary w-full" disabled={joiningWaitlist}>
                   {joiningWaitlist ? tw("joining") : tw("joinButton")}

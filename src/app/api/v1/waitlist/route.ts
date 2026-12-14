@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     ?? "";
   const parsedIp = ipSchema.safeParse(forwarded);
   if (parsedIp.success) {
-    const rate = checkRateLimit(`api:waitlist:${parsedIp.data}`, { limit: 30, windowMs: 10 * 60_000 });
+    const rate = checkRateLimit(`api:waitlist:${parsedIp.data}`, { limit: 5, windowMs: 10 * 60_000 });
     if (!rate.allowed) {
       return NextResponse.json(
         { ok: false, code: "rate_limited" },
@@ -50,6 +50,8 @@ export async function POST(request: Request) {
       waitlist_disabled: 403,
       invalid_slot: 400,
       slot_free: 409,
+      already_booked: 409,
+      duplicate_contact: 409,
       already_waiting: 409,
       too_many_entries: 429,
     };

@@ -11,6 +11,7 @@ import {
   waitlistEntries,
 } from "../db/schema";
 import { type DbOrTx, queueBookingExpiredEmail, type RequestContext } from "./helpers";
+import { type IdentityKey, normalizeEmailForMatch, normalizePhoneForMatch } from "./identity";
 import { dispatchOutbox, queueNotification } from "./notifications";
 import { promoteWaitlist } from "./waitlist";
 import { formatSlotSummary } from "./whatsapp";
@@ -20,7 +21,7 @@ export async function runHoldExpirySweep(db: DbOrTx, ctx: RequestContext = {}) {
   const nowDate = new Date(now);
   const requestId = ctx.requestId ?? crypto.randomUUID();
   const outboxIds: string[] = [];
-  const freedByArtist = new Map<string, { start: number; end: number }[]>();
+  const freedByArtist = new Map<string, { ranges: { start: number; end: number }[]; excludeIdentities: IdentityKey[] }>();
 
   const expiredIds = await db.transaction(async (tx) => {
     const candidates = await tx.select({
@@ -30,6 +31,9 @@ export async function runHoldExpirySweep(db: DbOrTx, ctx: RequestContext = {}) {
       reference: bookings.reference,
       artistName: artists.displayName,
       clientEmail: bookings.clientEmail,
+      canonicalEmail: bookings.canonicalEmail,
+      clientPhone: bookings.clientPhone,
+      normalizedPhone: bookings.normalizedPhone,
       clientLocale: bookings.clientLocale,
       status: bookings.status,
     }).from(bookings)
@@ -78,11 +82,15 @@ export async function runHoldExpirySweep(db: DbOrTx, ctx: RequestContext = {}) {
       });
       if (mailId) outboxIds.push(mailId);
 
-      const list = freedByArtist.get(item.artistId) ?? [];
+      const entry = freedByArtist.get(item.artistId) ?? { ranges: [], excludeIdentities: [] };
       for (const s of slotRows) {
-        if (s.bookingId === item.bookingId) list.push({ start: s.start, end: s.end });
+        if (s.bookingId === item.bookingId) entry.ranges.push({ start: s.start, end: s.end });
       }
-      freedByArtist.set(item.artistId, list);
+      entry.excludeIdentities.push({
+        canonicalEmail: item.canonicalEmail ?? normalizeEmailForMatch(item.clientEmail),
+        normalizedPhone: item.normalizedPhone ?? normalizePhoneForMatch(item.clientPhone),
+      });
+      freedByArtist.set(item.artistId, entry);
     }
 
     return ids;
@@ -93,8 +101,12 @@ export async function runHoldExpirySweep(db: DbOrTx, ctx: RequestContext = {}) {
   }
 
   let promotedCount = 0;
-  for (const [artistId, ranges] of freedByArtist) {
-    const promoted = await promoteWaitlist(db, artistId, { ...ctx, freedRanges: ranges });
+  for (const [artistId, freed] of freedByArtist) {
+    const promoted = await promoteWaitlist(db, artistId, {
+      ...ctx,
+      freedRanges: freed.ranges,
+      excludeIdentities: freed.excludeIdentities,
+    });
     promotedCount += promoted.promotedEntryIds.length;
   }
 
@@ -106,7 +118,7 @@ export async function runWaitlistSweep(db: DbOrTx, ctx: RequestContext = {}) {
   const nowDate = new Date(now);
   const requestId = ctx.requestId ?? crypto.randomUUID();
   const outboxIds: string[] = [];
-  const freedByArtist = new Map<string, { start: number; end: number }[]>();
+  const freedByArtist = new Map<string, { ranges: { start: number; end: number }[]; excludeIdentities: IdentityKey[] }>();
 
   const { lapsedCount, closedCount } = await db.transaction(async (tx) => {
     const expiredOffers = await tx.select({
@@ -117,6 +129,9 @@ export async function runWaitlistSweep(db: DbOrTx, ctx: RequestContext = {}) {
       start: sql<number>`floor(extract(epoch from lower(${waitlistEntries.requestedRange})) * 1000)`.mapWith(Number),
       end: sql<number>`ceil(extract(epoch from upper(${waitlistEntries.requestedRange})) * 1000)`.mapWith(Number),
       clientEmail: waitlistEntries.clientEmail,
+      canonicalEmail: waitlistEntries.canonicalEmail,
+      clientPhone: waitlistEntries.clientPhone,
+      normalizedPhone: waitlistEntries.normalizedPhone,
       locale: waitlistEntries.locale,
       offerBookingId: waitlistEntries.offerBookingId,
     }).from(waitlistEntries)
@@ -176,9 +191,13 @@ export async function runWaitlistSweep(db: DbOrTx, ctx: RequestContext = {}) {
       });
       if (mailId) outboxIds.push(mailId);
 
-      const list = freedByArtist.get(offer.artistId) ?? [];
-      list.push({ start: offer.start, end: offer.end });
-      freedByArtist.set(offer.artistId, list);
+      const entry = freedByArtist.get(offer.artistId) ?? { ranges: [], excludeIdentities: [] };
+      entry.ranges.push({ start: offer.start, end: offer.end });
+      entry.excludeIdentities.push({
+        canonicalEmail: offer.canonicalEmail ?? normalizeEmailForMatch(offer.clientEmail),
+        normalizedPhone: offer.normalizedPhone ?? normalizePhoneForMatch(offer.clientPhone),
+      });
+      freedByArtist.set(offer.artistId, entry);
     }
 
     // Close waiting entries whose event interval start has already passed.
@@ -203,11 +222,37 @@ export async function runWaitlistSweep(db: DbOrTx, ctx: RequestContext = {}) {
       });
     }
 
+    // Close unverified waitlist entries whose email verification window has expired.
+    const expiredUnverified = await tx.select({
+      id: waitlistEntries.id,
+    }).from(waitlistEntries).where(and(
+      eq(waitlistEntries.status, "waiting"),
+      isNull(waitlistEntries.emailVerifiedAt),
+      lte(waitlistEntries.verifyExpiresAt, nowDate),
+    )).for("update", { skipLocked: true });
+
+    for (const entry of expiredUnverified) {
+      await tx.update(waitlistEntries).set({
+        status: "closed",
+        verifyTokenHash: null,
+      }).where(eq(waitlistEntries.id, entry.id));
+      await tx.insert(auditLog).values({
+        actorType: "system",
+        action: "waitlist.verification_expired",
+        entityType: "waitlist_entry",
+        entityId: entry.id,
+        before: { status: "waiting" },
+        after: { status: "closed" },
+        requestId,
+        ip: ctx.ip ?? null,
+      });
+    }
+
     // Clean up expired client portal tokens older than 24h.
     const pruneBefore = new Date(now - 24 * 3_600_000);
     await tx.delete(clientPortalTokens).where(lt(clientPortalTokens.expiresAt, pruneBefore));
 
-    return { lapsedCount: expiredOffers.length, closedCount: pastWaiting.length };
+    return { lapsedCount: expiredOffers.length, closedCount: pastWaiting.length + expiredUnverified.length };
   });
 
   if (outboxIds.length) {
@@ -215,8 +260,12 @@ export async function runWaitlistSweep(db: DbOrTx, ctx: RequestContext = {}) {
   }
 
   let promotedCount = 0;
-  for (const [artistId, ranges] of freedByArtist) {
-    const promoted = await promoteWaitlist(db, artistId, { ...ctx, freedRanges: ranges });
+  for (const [artistId, freed] of freedByArtist) {
+    const promoted = await promoteWaitlist(db, artistId, {
+      ...ctx,
+      freedRanges: freed.ranges,
+      excludeIdentities: freed.excludeIdentities,
+    });
     promotedCount += promoted.promotedEntryIds.length;
   }
 

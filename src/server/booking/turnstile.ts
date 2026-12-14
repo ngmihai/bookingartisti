@@ -3,8 +3,8 @@ import { localDemo } from "../config";
 export async function verifyTurnstile(token: string | undefined, ip?: string | null) {
   const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
   if (!secret) {
-    // Enforce Turnstile whenever configured; allow local dev / tests without external keys.
-    return localDemo() || process.env.NODE_ENV === "test" || !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+    // Allow local demo mode and non-production test/dev runs; fail closed in production if unconfigured.
+    return localDemo() || process.env.NODE_ENV !== "production";
   }
   if (!token) return false;
   try {

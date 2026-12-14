@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     ?? "";
   const ip = ipSchema.safeParse(rawIp);
   if (ip.success) {
-    const rate = checkRateLimit(`api:inquiry:${ip.data}`, { limit: 30, windowMs: 10 * 60_000 });
+    const rate = checkRateLimit(`api:inquiry:${ip.data}`, { limit: 10, windowMs: 10 * 60_000 });
     if (!rate.allowed) {
       return Response.json(
         { ok: false, code: "rate_limited" },

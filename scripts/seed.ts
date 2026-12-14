@@ -90,7 +90,9 @@ void databaseTask("Seed", async (db) => {
       };
       const [booking] = await tx.insert(bookings).values({
         reference, status, artistId, source: "admin", clientLocale: "ro",
-        clientName: "Client Demo", clientEmail: "client@example.invalid", clientPhone: "0000000000",
+        clientName: "Client Demo", clientEmail: "client@example.invalid",
+        canonicalEmail: "client@example.invalid",
+        clientPhone: "+40700000000", normalizedPhone: "+40700000000",
         locationCity: "Brașov", eventDate, ...timeline,
       }).onConflictDoUpdate({
         target: bookings.reference,

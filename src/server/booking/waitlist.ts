@@ -30,6 +30,7 @@ import {
   toRangeSql,
   type Tx,
 } from "./helpers";
+import { type IdentityKey, normalizeEmailForMatch, normalizePhoneForMatch } from "./identity";
 import { dispatchOutbox, queueNotification } from "./notifications";
 import { verifyTurnstile } from "./turnstile";
 import { bookingShareUrl, waitlistClaimUrl, waitlistVerifyUrl, waitlistWithdrawUrl } from "./urls";
@@ -40,12 +41,23 @@ import {
   formatSlotSummary,
 } from "./whatsapp";
 
-const verifyTtlHours = 48;
+const defaultVerifyTtlHours = 2;
 const defaultMaxActiveWaitlistPerEmail = 5;
+const defaultMaxUnverifiedPerDay = 20;
+
+function verifyTtlHours() {
+  const parsed = Number(process.env.WAITLIST_VERIFY_TTL_HOURS);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : defaultVerifyTtlHours;
+}
 
 function maxActiveWaitlistPerEmail() {
   const parsed = Number(process.env.MAX_ACTIVE_WAITLIST_PER_EMAIL);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : defaultMaxActiveWaitlistPerEmail;
+}
+
+function maxUnverifiedPerDay() {
+  const parsed = Number(process.env.MAX_UNVERIFIED_WAITLIST_PER_DAY);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : defaultMaxUnverifiedPerDay;
 }
 
 async function hasActiveOverlap(
@@ -87,6 +99,8 @@ export type JoinWaitlistResult =
       | "waitlist_disabled"
       | "invalid_slot"
       | "slot_free"
+      | "already_booked"
+      | "duplicate_contact"
       | "already_waiting"
       | "too_many_entries";
   };
@@ -96,9 +110,13 @@ export async function joinWaitlist(
   input: WaitlistJoinInput,
   ctx: RequestContext = {},
 ): Promise<JoinWaitlistResult> {
+  if (input.website?.trim()) return { ok: false, code: "bot_check_failed" };
+
   const now = ctx.now ?? Date.now();
   const nowDate = new Date(now);
   const requestId = ctx.requestId ?? crypto.randomUUID();
+  const canonicalEmail = normalizeEmailForMatch(input.clientEmail);
+  const normalizedPhone = normalizePhoneForMatch(input.clientPhone);
 
   const humanOk = await verifyTurnstile(input.turnstileToken, ctx.ip);
   if (!humanOk) return { ok: false, code: "bot_check_failed" };
@@ -135,19 +153,82 @@ export async function joinWaitlist(
       const blocked = await hasActiveOverlap(tx, artist.id, slot.blockedStart, slot.blockedEnd, nowDate);
       if (!blocked) return { ok: false, code: "slot_free" };
 
+      // Own-booking guard: block the holder (by canonical email or normalized phone) from waitlisting their own booked range.
+      const ownBookingMatches = await tx.select({
+        canonicalEmail: bookings.canonicalEmail,
+        clientEmail: bookings.clientEmail,
+      }).from(bookingSlots)
+        .innerJoin(bookings, eq(bookings.id, bookingSlots.bookingId))
+        .leftJoin(holds, and(eq(holds.bookingId, bookings.id), isNull(holds.releasedAt)))
+        .where(and(
+          eq(bookingSlots.artistId, artist.id),
+          or(
+            eq(bookingSlots.status, "confirmed"),
+            and(
+              inArray(bookingSlots.status, ["inquiry", "held", "contract_signed"]),
+              isNotNull(holds.id),
+              gt(holds.expiresAt, nowDate),
+            ),
+          ),
+          sql`${bookingSlots.blockedRange} && ${toRangeSql(slot.blockedStart, slot.blockedEnd)}`,
+          or(
+            sql`coalesce(${bookings.canonicalEmail}, lower(${bookings.clientEmail})) = ${canonicalEmail}`,
+            ...(normalizedPhone ? [eq(bookings.normalizedPhone, normalizedPhone)] : []),
+          ),
+        ));
+      if (ownBookingMatches.length > 0) {
+        const emailMatched = ownBookingMatches.some(
+          (row) => (row.canonicalEmail ?? normalizeEmailForMatch(row.clientEmail)) === canonicalEmail,
+        );
+        return { ok: false, code: emailMatched ? "already_booked" : "duplicate_contact" };
+      }
+
+      // Prevent the same person from holding multiple waitlist entries on the same artist/date via email aliases or phone reuse.
+      const existingWaitlistMatches = await tx.select({
+        canonicalEmail: waitlistEntries.canonicalEmail,
+        clientEmail: waitlistEntries.clientEmail,
+      }).from(waitlistEntries).where(and(
+        eq(waitlistEntries.artistId, artist.id),
+        eq(waitlistEntries.eventDate, slot.eventDate),
+        inArray(waitlistEntries.status, ["waiting", "offered"]),
+        or(
+          sql`coalesce(${waitlistEntries.canonicalEmail}, lower(${waitlistEntries.clientEmail})) = ${canonicalEmail}`,
+          ...(normalizedPhone ? [eq(waitlistEntries.normalizedPhone, normalizedPhone)] : []),
+        ),
+      ));
+      if (existingWaitlistMatches.length > 0) {
+        const emailMatched = existingWaitlistMatches.some(
+          (row) => (row.canonicalEmail ?? normalizeEmailForMatch(row.clientEmail)) === canonicalEmail,
+        );
+        return { ok: false, code: emailMatched ? "already_waiting" : "duplicate_contact" };
+      }
+
       const [{ activeCount }] = await tx.select({
         activeCount: sql<number>`count(*)::int`,
       }).from(waitlistEntries).where(and(
-        sql`lower(${waitlistEntries.clientEmail}) = lower(${input.clientEmail})`,
+        sql`coalesce(${waitlistEntries.canonicalEmail}, lower(${waitlistEntries.clientEmail})) = ${canonicalEmail}`,
         inArray(waitlistEntries.status, ["waiting", "offered"]),
       ));
       if (activeCount >= maxActiveWaitlistPerEmail()) {
         return { ok: false, code: "too_many_entries" };
       }
 
+      const [{ unverifiedCount }] = await tx.select({
+        unverifiedCount: sql<number>`count(*)::int`,
+      }).from(waitlistEntries).where(and(
+        eq(waitlistEntries.artistId, artist.id),
+        eq(waitlistEntries.eventDate, slot.eventDate),
+        eq(waitlistEntries.status, "waiting"),
+        isNull(waitlistEntries.emailVerifiedAt),
+        or(isNull(waitlistEntries.verifyExpiresAt), gt(waitlistEntries.verifyExpiresAt, nowDate)),
+      ));
+      if (unverifiedCount >= maxUnverifiedPerDay()) {
+        return { ok: false, code: "too_many_entries" };
+      }
+
       const verifyTok = generateToken();
       const withdrawTok = generateToken();
-      const verifyExpiresAt = new Date(now + verifyTtlHours * 3_600_000);
+      const verifyExpiresAt = new Date(now + verifyTtlHours() * 3_600_000);
 
       const [entry] = await tx.insert(waitlistEntries).values({
         artistId: artist.id,
@@ -155,7 +236,9 @@ export async function joinWaitlist(
         requestedRange: toRangeSql(slot.start, slot.end) as unknown as string,
         clientName: input.clientName,
         clientEmail: input.clientEmail,
-        clientPhone: input.clientPhone,
+        canonicalEmail,
+        clientPhone: normalizedPhone || input.clientPhone,
+        normalizedPhone: normalizedPhone || null,
         locale: input.locale,
         status: "waiting",
         createdAt: nowDate,
@@ -373,7 +456,7 @@ export async function withdrawWaitlistEntry(
   const now = ctx.now ?? Date.now();
   const nowDate = new Date(now);
   const requestId = ctx.requestId ?? crypto.randomUUID();
-  let freed: { artistId: string; start: number; end: number } | null = null;
+  let freed: { artistId: string; start: number; end: number; identity: IdentityKey } | null = null;
 
   const result = await db.transaction(async (tx): Promise<WithdrawWaitlistResult> => {
     const predicate = "withdrawToken" in target
@@ -387,6 +470,10 @@ export async function withdrawWaitlistEntry(
       id: waitlistEntries.id,
       artistId: waitlistEntries.artistId,
       status: waitlistEntries.status,
+      clientEmail: waitlistEntries.clientEmail,
+      canonicalEmail: waitlistEntries.canonicalEmail,
+      clientPhone: waitlistEntries.clientPhone,
+      normalizedPhone: waitlistEntries.normalizedPhone,
       offerBookingId: waitlistEntries.offerBookingId,
       start: sql<number>`floor(extract(epoch from lower(${waitlistEntries.requestedRange})) * 1000)`.mapWith(Number),
       end: sql<number>`ceil(extract(epoch from upper(${waitlistEntries.requestedRange})) * 1000)`.mapWith(Number),
@@ -403,7 +490,15 @@ export async function withdrawWaitlistEntry(
       // Cascades booking_slots.status = 'cancelled', freeing the exclusion constraint.
       await tx.update(bookings).set({ status: "cancelled" })
         .where(and(eq(bookings.id, row.offerBookingId), eq(bookings.status, "draft")));
-      freed = { artistId: row.artistId, start: row.start, end: row.end };
+      freed = {
+        artistId: row.artistId,
+        start: row.start,
+        end: row.end,
+        identity: {
+          canonicalEmail: row.canonicalEmail ?? normalizeEmailForMatch(row.clientEmail),
+          normalizedPhone: row.normalizedPhone ?? normalizePhoneForMatch(row.clientPhone),
+        },
+      };
     }
 
     await tx.update(waitlistEntries).set({
@@ -426,10 +521,11 @@ export async function withdrawWaitlistEntry(
   });
 
   if (result.ok && freed) {
-    const released: { artistId: string; start: number; end: number } = freed;
+    const released: { artistId: string; start: number; end: number; identity: IdentityKey } = freed;
     await promoteWaitlist(db, released.artistId, {
       ...ctx,
       freedRanges: [{ start: released.start, end: released.end }],
+      excludeIdentities: [released.identity],
     });
   }
   return result;
@@ -443,7 +539,10 @@ export type PromoteWaitlistResult = {
 export async function promoteWaitlist(
   db: DbOrTx,
   artistId: string,
-  options: RequestContext & { freedRanges?: readonly { start: number; end: number }[] } = {},
+  options: RequestContext & {
+    freedRanges?: readonly { start: number; end: number }[];
+    excludeIdentities?: readonly IdentityKey[];
+  } = {},
 ): Promise<PromoteWaitlistResult> {
   const now = options.now ?? Date.now();
   const nowDate = new Date(now);
@@ -474,7 +573,9 @@ export async function promoteWaitlist(
       end: sql<number>`ceil(extract(epoch from upper(${waitlistEntries.requestedRange})) * 1000)`.mapWith(Number),
       clientName: waitlistEntries.clientName,
       clientEmail: waitlistEntries.clientEmail,
+      canonicalEmail: waitlistEntries.canonicalEmail,
       clientPhone: waitlistEntries.clientPhone,
+      normalizedPhone: waitlistEntries.normalizedPhone,
       locale: waitlistEntries.locale,
     }).from(waitlistEntries).where(and(
       eq(waitlistEntries.artistId, artistId),
@@ -484,10 +585,18 @@ export async function promoteWaitlist(
     )).orderBy(asc(waitlistEntries.createdAt), asc(waitlistEntries.id))
       .for("update", { skipLocked: true });
 
+    const excluded = options.excludeIdentities ?? [];
     const promotedEntryIds: string[] = [];
     const closedEntryIds: string[] = [];
 
     for (const candidate of candidates) {
+      const candEmail = candidate.canonicalEmail ?? normalizeEmailForMatch(candidate.clientEmail);
+      const candPhone = candidate.normalizedPhone ?? normalizePhoneForMatch(candidate.clientPhone);
+      const isSelfSquat = excluded.some(
+        (ex) => (ex.canonicalEmail && candEmail === ex.canonicalEmail)
+          || (ex.normalizedPhone && candPhone && candPhone === ex.normalizedPhone),
+      );
+      if (isSelfSquat) continue;
       if (candidate.start <= now) {
         await tx.update(waitlistEntries).set({ status: "closed" }).where(eq(waitlistEntries.id, candidate.id));
         await tx.insert(auditLog).values({
@@ -541,7 +650,9 @@ export async function promoteWaitlist(
           artistId,
           clientName: candidate.clientName,
           clientEmail: candidate.clientEmail,
-          clientPhone: candidate.clientPhone,
+          canonicalEmail: candEmail,
+          clientPhone: candPhone || candidate.clientPhone,
+          normalizedPhone: candPhone || null,
           clientLocale: candidate.locale,
           eventDate: slot.eventDate,
           locationCity: "",
@@ -699,7 +810,7 @@ export async function claimWaitlistOffer(
   const requestId = ctx.requestId ?? crypto.randomUUID();
   const hash = hashToken(rawClaimToken);
   const outboxIds: string[] = [];
-  let expiredPromotionTarget: { artistId: string; start: number; end: number } | null = null;
+  let expiredPromotionTarget: { artistId: string; start: number; end: number; identity: IdentityKey } | null = null;
 
   const result = await db.transaction(async (tx): Promise<ClaimWaitlistResult> => {
     const [entry] = await tx.select({
@@ -710,7 +821,9 @@ export async function claimWaitlistOffer(
       end: sql<number>`ceil(extract(epoch from upper(${waitlistEntries.requestedRange})) * 1000)`.mapWith(Number),
       clientName: waitlistEntries.clientName,
       clientEmail: waitlistEntries.clientEmail,
+      canonicalEmail: waitlistEntries.canonicalEmail,
       clientPhone: waitlistEntries.clientPhone,
+      normalizedPhone: waitlistEntries.normalizedPhone,
       locale: waitlistEntries.locale,
       status: waitlistEntries.status,
       claimExpiresAt: waitlistEntries.claimExpiresAt,
@@ -739,7 +852,15 @@ export async function claimWaitlistOffer(
         requestId,
         ip: ctx.ip ?? null,
       });
-      expiredPromotionTarget = { artistId: entry.artistId, start: entry.start, end: entry.end };
+      expiredPromotionTarget = {
+        artistId: entry.artistId,
+        start: entry.start,
+        end: entry.end,
+        identity: {
+          canonicalEmail: entry.canonicalEmail ?? normalizeEmailForMatch(entry.clientEmail),
+          normalizedPhone: entry.normalizedPhone ?? normalizePhoneForMatch(entry.clientPhone),
+        },
+      };
       return { ok: false, code: "expired" };
     }
 
@@ -912,10 +1033,11 @@ export async function claimWaitlistOffer(
   });
 
   if (expiredPromotionTarget) {
-    const target: { artistId: string; start: number; end: number } = expiredPromotionTarget;
+    const target: { artistId: string; start: number; end: number; identity: IdentityKey } = expiredPromotionTarget;
     await promoteWaitlist(db, target.artistId, {
       ...ctx,
       freedRanges: [{ start: target.start, end: target.end }],
+      excludeIdentities: [target.identity],
     });
   }
   if (result.ok && outboxIds.length) {
@@ -991,7 +1113,9 @@ export async function overrideWaitlistPromotion(
         artistId: row.artistId,
         clientName: row.clientName,
         clientEmail: row.clientEmail,
-        clientPhone: row.clientPhone,
+        canonicalEmail: normalizeEmailForMatch(row.clientEmail),
+        clientPhone: normalizePhoneForMatch(row.clientPhone) || row.clientPhone,
+        normalizedPhone: normalizePhoneForMatch(row.clientPhone) || null,
         clientLocale: row.locale,
         eventDate: slot.eventDate,
         locationCity: "",

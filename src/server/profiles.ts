@@ -7,6 +7,7 @@ import {
   artistGenres, artistLinks, artistMedia, artists, artistSettings, artistTranslations, auditLog, genres,
   genreTranslations,
 } from "./db/schema";
+import { normalizePhoneForMatch } from "../phone";
 import { preparePhoto, readPhoto, removePhoto, storePhoto } from "./photo";
 
 type Reader = Pick<Database, "select">;
@@ -95,7 +96,7 @@ export async function saveProfile(
       const [current] = await tx.update(artists).set({
         displayName: input.displayName,
         baseCity: input.baseCity || null,
-        whatsappPhone: input.whatsappPhone || null,
+        whatsappPhone: input.whatsappPhone ? normalizePhoneForMatch(input.whatsappPhone) : null,
         profileRevision: revision + 1,
       }).where(and(scope, eq(artists.profileRevision, revision))).returning({ photoId: artists.profileImageId });
       if (!current) return false;

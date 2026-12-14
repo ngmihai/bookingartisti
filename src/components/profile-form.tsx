@@ -1,18 +1,21 @@
 "use client";
 
 import Image from "next/image";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toggleArtistVisibility, updateProfile } from "@/app/account-actions";
 import { linkKinds, maxPhotoBytes, minGigMinuteOptions, photoTypes, profileSchema } from "@/artist-schema";
 import { artistInitials } from "@/artist-initials";
 import { photoLoader } from "@/components/artist-photo";
+import { PhoneInput } from "@/components/phone-input";
 import { Link } from "@/i18n/navigation";
 import type { ArtistProfile } from "@/server/profiles";
 
 export function ProfileForm({ profile, canPublish = false }: { profile: ArtistProfile; canPublish?: boolean }) {
   const t = useTranslations("Portal");
+  const tb = useTranslations("Booking");
   const tc = useTranslations("Catalogue");
+  const locale = useLocale() as "ro" | "en";
   const [result, setResult] = useState<Awaited<ReturnType<typeof updateProfile>>>();
   const [pending, start] = useTransition();
   const [preview, setPreview] = useState<string>();
@@ -129,10 +132,14 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
                 <input name="baseCity" defaultValue={profile.baseCity ?? ""} maxLength={120} />
               </label>
             </div>
-            <label className="field">{t("whatsappPhone")}
-              <input type="tel" name="whatsappPhone" defaultValue={profile.whatsappPhone ?? ""}
-                maxLength={32} aria-describedby="whatsapp-hint" />
-            </label>
+            <PhoneInput
+              name="whatsappPhone"
+              label={t("whatsappPhone")}
+              countryCodeLabel={tb("countryCode")}
+              locale={locale}
+              defaultValue={profile.whatsappPhone ?? ""}
+              ariaDescribedBy="whatsapp-hint"
+            />
             <p id="whatsapp-hint" className="-mt-3 text-sm text-muted">{t("whatsappHint")}</p>
             <label className="field">{t("bioRo")}
               <textarea lang="ro" name="bioRo" rows={4} defaultValue={profile.bioRo} maxLength={5000} />

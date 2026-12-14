@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { emailSchema } from "./artist-schema";
+import { countPhoneDigits } from "./phone";
 
 export const slotInputSchema = z.object({
   eventDate: z.iso.date(),
@@ -14,13 +15,18 @@ export const inquirySchema = z.object({
   slots: z.array(slotInputSchema).min(1).max(10),
   clientName: z.string().trim().min(2).max(120),
   clientEmail: emailSchema,
-  clientPhone: z.string().trim().min(7).max(32).regex(/^[+0-9()\s.-]+$/),
+  clientPhone: z.string().trim().min(7).max(32).regex(/^[+0-9()\s.-]+$/)
+    .refine((value) => {
+      const digits = countPhoneDigits(value);
+      return digits >= 7 && digits <= 15;
+    }, { message: "Phone number must contain 7 to 15 digits" }),
   eventTypeId: z.uuid(),
   locationCity: z.string().trim().min(2).max(120),
   locationVenue: z.string().trim().max(200).default(""),
   message: z.string().trim().max(2000).default(""),
   locale: z.enum(["ro", "en"]),
   turnstileToken: z.string().trim().max(4096).optional(),
+  website: z.string().max(200).optional(),
 });
 
 export type InquiryInput = z.infer<typeof inquirySchema>;
@@ -60,9 +66,14 @@ export const waitlistJoinSchema = z.object({
   slot: slotInputSchema,
   clientName: z.string().trim().min(2).max(120),
   clientEmail: emailSchema,
-  clientPhone: z.string().trim().min(7).max(32).regex(/^[+0-9()\s.-]+$/),
+  clientPhone: z.string().trim().min(7).max(32).regex(/^[+0-9()\s.-]+$/)
+    .refine((value) => {
+      const digits = countPhoneDigits(value);
+      return digits >= 7 && digits <= 15;
+    }, { message: "Phone number must contain 7 to 15 digits" }),
   locale: z.enum(["ro", "en"]),
   turnstileToken: z.string().trim().max(4096).optional(),
+  website: z.string().max(200).optional(),
 });
 
 export type WaitlistJoinInput = z.infer<typeof waitlistJoinSchema>;

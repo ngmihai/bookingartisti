@@ -467,6 +467,72 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   font-variant-numeric: tabular-nums;
 }
 
+.phone-group {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .5rem;
+}
+
+.phone-country {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  min-width: 5.75rem;
+  padding: .65rem 2.1rem .65rem .75rem;
+  color: var(--color-ink);
+  background-color: var(--color-input);
+  background-image: var(--select-arrow);
+  background-repeat: no-repeat;
+  background-position: right .55rem center;
+  background-size: 1.05rem 1.05rem;
+  border: 1px solid var(--color-outline);
+  border-radius: .65rem;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.phone-country:hover {
+  border-color: var(--color-ink);
+}
+
+.phone-country:focus-within {
+  border-color: var(--color-ink);
+  box-shadow: 0 0 0 1px var(--color-ink);
+}
+
+.phone-country-face {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  font-size: .9375rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.phone-country select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.hp-field {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .timeline-track {
   position: relative;
   height: .75rem;

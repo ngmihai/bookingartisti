@@ -74,7 +74,7 @@ export async function submitInquiryAction(raw: unknown) {
   const parsed = inquirySchema.safeParse(raw);
   if (!parsed.success) return { ok: false as const, code: "invalid_input" as const };
   const meta = await requestMeta();
-  if (meta.ip && !checkRateLimit(`sa:inquiry:${meta.ip}`, { limit: 30, windowMs: 10 * 60_000 }).allowed) {
+  if (meta.ip && !checkRateLimit(`sa:inquiry:${meta.ip}`, { limit: 10, windowMs: 10 * 60_000 }).allowed) {
     return { ok: false as const, code: "too_many_holds" as const };
   }
   try {
@@ -309,7 +309,7 @@ export async function joinWaitlistAction(raw: unknown) {
   const parsed = waitlistJoinSchema.safeParse(raw);
   if (!parsed.success) return { ok: false as const, code: "invalid_input" as const };
   const meta = await requestMeta();
-  if (meta.ip && !checkRateLimit(`sa:waitlist:${meta.ip}`, { limit: 30, windowMs: 10 * 60_000 }).allowed) {
+  if (meta.ip && !checkRateLimit(`sa:waitlist:${meta.ip}`, { limit: 5, windowMs: 10 * 60_000 }).allowed) {
     return { ok: false as const, code: "too_many_entries" as const };
   }
   try {

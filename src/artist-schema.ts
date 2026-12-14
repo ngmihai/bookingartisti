@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { countPhoneDigits } from "./phone";
 
 export const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const displayName = z.string().trim().min(1).max(100);
@@ -27,7 +28,12 @@ export const profileSchema = z.object({
   displayName,
   baseCity: z.string().trim().max(120).default(""),
   whatsappPhone: z.string().trim().max(32)
-    .refine((value) => value === "" || /^[+0-9()\s.-]{8,32}$/.test(value))
+    .refine((value) => {
+      if (value === "") return true;
+      if (!/^[+0-9()\s.-]{7,32}$/.test(value)) return false;
+      const digits = countPhoneDigits(value);
+      return digits >= 7 && digits <= 15;
+    })
     .default(""),
   bioRo: bio,
   bioEn: bio,

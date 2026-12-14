@@ -43,6 +43,7 @@ import {
   type RequestContext,
   toRangeSql,
 } from "./helpers";
+import { normalizeEmailForMatch, normalizePhoneForMatch, type IdentityKey } from "./identity";
 import { dispatchOutbox, queueNotification } from "./notifications";
 import { formatMoney, manualPaymentProvider } from "./payments";
 import { renderContractPdf } from "./pdf";
@@ -87,9 +88,13 @@ export async function createInquiry(
   input: InquiryInput,
   ctx: RequestContext = {},
 ): Promise<CreateInquiryResult> {
+  if (input.website?.trim()) return { ok: false, code: "bot_check_failed" };
+
   const now = ctx.now ?? Date.now();
   const nowDate = new Date(now);
   const requestId = ctx.requestId ?? crypto.randomUUID();
+  const canonicalEmail = normalizeEmailForMatch(input.clientEmail);
+  const normalizedPhone = normalizePhoneForMatch(input.clientPhone);
 
   const humanOk = await verifyTurnstile(input.turnstileToken, ctx.ip);
   if (!humanOk) return { ok: false, code: "bot_check_failed" };
@@ -141,13 +146,13 @@ export async function createInquiry(
         }
       }
 
-      // Cap active non-confirmed holds per contact email to deter hold-squatting.
+      // Cap active non-confirmed holds per canonical contact email to deter hold-squatting.
       const [{ activeCount }] = await tx.select({
         activeCount: sql<number>`count(*)::int`,
       }).from(bookings)
         .innerJoin(holds, and(eq(holds.bookingId, bookings.id), isNull(holds.releasedAt)))
         .where(and(
-          eq(bookings.clientEmail, input.clientEmail),
+          sql`coalesce(${bookings.canonicalEmail}, lower(${bookings.clientEmail})) = ${canonicalEmail}`,
           inArray(bookings.status, ["inquiry", "held", "contract_signed"]),
           gte(holds.expiresAt, nowDate),
         ));
@@ -165,7 +170,9 @@ export async function createInquiry(
         eventTypeId: eventType.id,
         clientName: input.clientName,
         clientEmail: input.clientEmail,
-        clientPhone: input.clientPhone,
+        canonicalEmail,
+        clientPhone: normalizedPhone || input.clientPhone,
+        normalizedPhone: normalizedPhone || null,
         clientLocale: input.locale,
         eventDate: earliestSlot.eventDate,
         locationCity: input.locationCity,
@@ -565,7 +572,7 @@ export async function declineInquiry(
   const requestId = ctx.requestId ?? crypto.randomUUID();
   const cleanReason = reason.trim();
   const outboxIds: string[] = [];
-  let freed: { artistId: string; ranges: { start: number; end: number }[] } | null = null;
+  let freed: { artistId: string; ranges: { start: number; end: number }[]; excludeIdentities: IdentityKey[] } | null = null;
 
   const result = await db.transaction(async (tx): Promise<DeclineInquiryResult> => {
     let bookingId: string;
@@ -600,6 +607,9 @@ export async function declineInquiry(
       artistUserId: artists.userId,
       artistName: artists.displayName,
       clientEmail: bookings.clientEmail,
+      canonicalEmail: bookings.canonicalEmail,
+      clientPhone: bookings.clientPhone,
+      normalizedPhone: bookings.normalizedPhone,
       clientLocale: bookings.clientLocale,
       status: bookings.status,
     }).from(bookings)
@@ -617,9 +627,13 @@ export async function declineInquiry(
       end: sql<number>`ceil(extract(epoch from upper(${bookingSlots.blockedRange})) * 1000)`.mapWith(Number),
     }).from(bookingSlots).where(eq(bookingSlots.bookingId, bookingId));
 
+    const identity: IdentityKey = {
+      canonicalEmail: row.canonicalEmail ?? normalizeEmailForMatch(row.clientEmail),
+      normalizedPhone: row.normalizedPhone ?? normalizePhoneForMatch(row.clientPhone),
+    };
     const expired = await expireStaleHolds(tx, { bookingId }, now, requestId, ctx.ip);
     if (expired.length) {
-      freed = { artistId: row.artistId, ranges: slotRanges };
+      freed = { artistId: row.artistId, ranges: slotRanges, excludeIdentities: [identity] };
       return { ok: false, code: "expired" };
     }
     if (row.status !== "inquiry") return { ok: false, code: "invalid_state" };
@@ -670,7 +684,7 @@ export async function declineInquiry(
     });
     if (notice) outboxIds.push(notice);
 
-    freed = { artistId: row.artistId, ranges: slotRanges };
+    freed = { artistId: row.artistId, ranges: slotRanges, excludeIdentities: [identity] };
     return { ok: true, bookingId };
   });
 
@@ -678,8 +692,12 @@ export async function declineInquiry(
     await dispatchOutbox(db, outboxIds);
   }
   if (freed) {
-    const released: { artistId: string; ranges: { start: number; end: number }[] } = freed;
-    await promoteWaitlist(db, released.artistId, { ...ctx, freedRanges: released.ranges });
+    const released: { artistId: string; ranges: { start: number; end: number }[]; excludeIdentities: IdentityKey[] } = freed;
+    await promoteWaitlist(db, released.artistId, {
+      ...ctx,
+      freedRanges: released.ranges,
+      excludeIdentities: released.excludeIdentities,
+    });
   }
   return result;
 }
@@ -969,7 +987,7 @@ export async function cancelBooking(
   const requestId = ctx.requestId ?? crypto.randomUUID();
   const cleanReason = reason.trim();
   const outboxIds: string[] = [];
-  let freed: { artistId: string; ranges: { start: number; end: number }[] } | null = null;
+  let freed: { artistId: string; ranges: { start: number; end: number }[]; excludeIdentities: IdentityKey[] } | null = null;
 
   const result = await db.transaction(async (tx): Promise<CancelBookingResult> => {
     const [row] = await tx.select({
@@ -979,6 +997,9 @@ export async function cancelBooking(
       artistUserId: artists.userId,
       artistName: artists.displayName,
       clientEmail: bookings.clientEmail,
+      canonicalEmail: bookings.canonicalEmail,
+      clientPhone: bookings.clientPhone,
+      normalizedPhone: bookings.normalizedPhone,
       clientLocale: bookings.clientLocale,
       status: bookings.status,
     }).from(bookings)
@@ -1042,7 +1063,11 @@ export async function cancelBooking(
     });
     if (notice) outboxIds.push(notice);
 
-    freed = { artistId: row.artistId, ranges: slotRanges };
+    const identity: IdentityKey = {
+      canonicalEmail: row.canonicalEmail ?? normalizeEmailForMatch(row.clientEmail),
+      normalizedPhone: row.normalizedPhone ?? normalizePhoneForMatch(row.clientPhone),
+    };
+    freed = { artistId: row.artistId, ranges: slotRanges, excludeIdentities: [identity] };
     return { ok: true, bookingId };
   });
 
@@ -1050,8 +1075,12 @@ export async function cancelBooking(
     await dispatchOutbox(db, outboxIds);
   }
   if (result.ok && freed) {
-    const released: { artistId: string; ranges: { start: number; end: number }[] } = freed;
-    await promoteWaitlist(db, released.artistId, { ...ctx, freedRanges: released.ranges });
+    const released: { artistId: string; ranges: { start: number; end: number }[]; excludeIdentities: IdentityKey[] } = freed;
+    await promoteWaitlist(db, released.artistId, {
+      ...ctx,
+      freedRanges: released.ranges,
+      excludeIdentities: released.excludeIdentities,
+    });
   }
   return result;
 }
