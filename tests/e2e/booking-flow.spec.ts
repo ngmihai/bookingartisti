@@ -48,10 +48,10 @@ test("end-to-end M5 booking flow: inquiry -> artist token confirm -> contract PD
     const satMonth = sat.slice(0, 7);
     const satDay = String(Number(sat.slice(8)));
 
-    // 1. Visitor browses demo-ecou calendar, picks an interval, and submits an inquiry.
+    // 1. Visitor browses demo-ecou calendar, picks an interval, fills details, reviews and submits an inquiry.
     await page.goto(`/artisti/demo-ecou?month=${satMonth}`);
     await page.getByRole("button", { name: new RegExp(`^${satDay} Disponibil$`) }).click();
-    await page.getByRole("button", { name: "Adaugă la cerere" }).first().click();
+    await page.getByRole("button", { name: /Continuă cu acest interval/ }).click();
 
     await page.getByLabel("Nume complet").fill("Andrei Popescu");
     await page.getByLabel("Adresă de e-mail").fill(clientEmail);
@@ -59,6 +59,13 @@ test("end-to-end M5 booking flow: inquiry -> artist token confirm -> contract PD
     await page.getByLabel("Orașul evenimentului").fill("Brașov");
     await page.getByLabel("Locație / sală (opțional)").fill("Sala Reduta");
     await page.getByLabel("Mesaj pentru artist (opțional)").fill("Concert acustic de seară");
+    await page.getByRole("button", { name: /Verifică cererea/ }).click();
+
+    await expect(page.getByRole("heading", { name: "Verifică detaliile cererii" })).toBeVisible();
+    await expect(page.getByText("Artist: Ecou Demo", { exact: true })).toBeVisible();
+    await expect(page.getByText("Andrei Popescu")).toBeVisible();
+    await expect(page.getByText("Brașov")).toBeVisible();
+    await expect(page.getByText("Sala Reduta")).toBeVisible();
     await page.getByRole("button", { name: "Trimite solicitarea" }).click();
 
     // 2. Lands on share link page with WhatsApp CTA and strictly zero PII.

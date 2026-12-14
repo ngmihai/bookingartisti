@@ -456,7 +456,6 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   position: absolute;
   inset-block: 0;
   background: var(--available-bg);
-  border-inline: 1px solid var(--available-line);
 }
 
 .timeline-selection {
@@ -508,4 +507,86 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   color: var(--color-paper);
   background: var(--color-ink);
   border-color: var(--color-ink);
+}
+
+.wizard-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .375rem;
+}
+
+@media (min-width: 640px) {
+  .wizard-steps {
+    gap: .75rem;
+  }
+}
+
+.wizard-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
+  min-height: 2.75rem;
+  padding: .5rem .35rem;
+  border-radius: .9rem;
+  border: 1px solid var(--color-rule);
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: .75rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+  transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+
+@media (min-width: 640px) {
+  .wizard-step {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: .65rem;
+    padding: .65rem .95rem;
+    font-size: .875rem;
+    text-align: left;
+  }
+}
+
+.wizard-step[data-state="active"] {
+  border-color: var(--color-ink);
+  background: var(--color-control);
+  color: var(--color-ink);
+}
+
+.wizard-step[data-state="done"] {
+  border-color: var(--color-rule);
+  color: var(--color-ink);
+}
+
+.wizard-step[data-state="done"]:hover {
+  border-color: var(--color-ink);
+}
+
+.wizard-badge {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 9999px;
+  font-size: .75rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  background: var(--color-control);
+  color: var(--color-muted);
+}
+
+.wizard-step[data-state="active"] .wizard-badge {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+.wizard-step[data-state="done"] .wizard-badge {
+  background: var(--available-bg);
+  color: var(--color-ink);
+  border: 1px solid var(--available-line);
 }

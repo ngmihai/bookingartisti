@@ -104,6 +104,7 @@ test("visitors can browse published artists, partial gig cities, pending days an
 
     // Browse demo-orbita calendar, legend, timezone, partial day and cross-month selection persistence.
     await page.goto(`/artisti/demo-orbita?month=${live.event_date.slice(0, 7)}`);
+    await expect(page.getByRole("navigation", { name: "Pași rezervare" })).toBeVisible();
     await expect(page.getByText("Europe/Bucharest")).toBeVisible();
     await expect(page.getByRole("list", { name: "Legendă statusuri" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Cererea ta" })).toHaveCount(0);

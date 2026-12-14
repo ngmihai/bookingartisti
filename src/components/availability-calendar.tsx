@@ -66,15 +66,26 @@ export function AvailabilityCalendar({
   const tw = useTranslations("Waitlist");
   const locale = useLocale() as "ro" | "en";
   const router = useRouter();
+  const [stepIndex, setStepIndex] = useState<1 | 2 | 3>(1);
   const [active, setActive] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, { start: number; end: number }>>({});
   const [selected, setSelected] = useState<Record<string, SelectedInterval>>({});
+  const [formValues, setFormValues] = useState({
+    clientName: "",
+    clientEmail: "",
+    clientPhone: "",
+    eventTypeId: eventTypes[0]?.id ?? "",
+    locationCity: "",
+    locationVenue: "",
+    message: "",
+  });
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [waitlistFallbackSlot, setWaitlistFallbackSlot] = useState<SelectedInterval | null>(null);
   const [waitlistJoined, setWaitlistJoined] = useState<{ date: string; aheadCount: number } | null>(null);
   const [waitlistErrorKey, setWaitlistErrorKey] = useState<string | null>(null);
   const [submitting, startSubmit] = useTransition();
   const [joiningWaitlist, startJoinWaitlist] = useTransition();
+  const sectionRef = useRef<HTMLElement>(null);
   const details = useRef<HTMLDivElement>(null);
   const requestCard = useRef<HTMLDivElement>(null);
   const step = stepMinutes * 60_000;
@@ -88,6 +99,16 @@ export function AvailabilityCalendar({
   const offset = Temporal.PlainDate.from(days[0].date).dayOfWeek - 1;
   const open = days.find((day) => day.date === active);
   const selectedEntries = Object.entries(selected).sort(([, a], [, b]) => a.start - b.start);
+  const effectiveStep: 1 | 2 | 3 = stepIndex > 1 && selectedEntries.length === 0 && !waitlistFallbackSlot ? 1 : stepIndex;
+  const selectedEventType = eventTypes.find((type) => type.id === formValues.eventTypeId) ?? eventTypes[0];
+
+  function goToStep(next: 1 | 2 | 3) {
+    setStepIndex(next);
+    requestAnimationFrame(() => {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      sectionRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    });
+  }
 
   function clock(instant: number, eventDate: string) {
     const label = time.format(instant);
@@ -145,13 +166,13 @@ export function AvailabilityCalendar({
     const payload = {
       artistSlug: slug,
       slots,
-      clientName: String(form.get("clientName") ?? ""),
-      clientEmail: String(form.get("clientEmail") ?? ""),
-      clientPhone: String(form.get("clientPhone") ?? ""),
-      eventTypeId: String(form.get("eventTypeId") ?? ""),
-      locationCity: String(form.get("locationCity") ?? ""),
-      locationVenue: String(form.get("locationVenue") ?? ""),
-      message: String(form.get("message") ?? ""),
+      clientName: formValues.clientName,
+      clientEmail: formValues.clientEmail,
+      clientPhone: formValues.clientPhone,
+      eventTypeId: formValues.eventTypeId || (eventTypes[0]?.id ?? ""),
+      locationCity: formValues.locationCity,
+      locationVenue: formValues.locationVenue,
+      message: formValues.message,
       locale,
       turnstileToken: String(form.get("cf-turnstile-response") ?? "") || undefined,
     };
@@ -243,367 +264,423 @@ export function AvailabilityCalendar({
     }
     : null;
 
+  const wizardSteps = [
+    { num: 1 as const, label: t("step1") },
+    { num: 2 as const, label: t("step2") },
+    { num: 3 as const, label: t("step3") },
+  ];
+
   return (
-    <section aria-labelledby="availability-title">
+    <section ref={sectionRef} aria-labelledby="availability-title" className="scroll-mt-6">
       <h2 id="availability-title" className="text-2xl font-bold tracking-tight sm:text-3xl">{t("sectionTitle")}</h2>
       <p className="mt-2 max-w-xl text-muted">{t("sectionHint")}</p>
 
-      <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] lg:gap-8">
-        <div role="group" aria-label={t("calendar")} className="panel">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="text-lg font-bold tracking-tight capitalize sm:text-xl">{heading}</h3>
-            <div className="flex gap-2">
-              {previousMonth ? (
-                <Link scroll={false} className="icon-button" href={monthLink(previousMonth)}
-                  aria-label={t("previous")} title={t("previous")}>
-                  <Chevron direction="left" />
-                </Link>
-              ) : <span className="icon-button" aria-hidden="true" data-disabled="true"><Chevron direction="left" /></span>}
-              {nextMonth ? (
-                <Link scroll={false} className="icon-button" href={monthLink(nextMonth)}
-                  aria-label={t("next")} title={t("next")}>
-                  <Chevron direction="right" />
-                </Link>
-              ) : <span className="icon-button" aria-hidden="true" data-disabled="true"><Chevron direction="right" /></span>}
+      <nav aria-label={t("stepsLabel")} className="mt-6">
+        <ol className="wizard-steps">
+          {wizardSteps.map((item) => {
+            const state = effectiveStep === item.num ? "active" : effectiveStep > item.num ? "done" : "upcoming";
+            const clickable = state === "done";
+            const badgeContent = state === "done" ? "✓" : item.num;
+            return (
+              <li key={item.num} className="min-w-0">
+                {clickable ? (
+                  <button
+                    type="button"
+                    className="wizard-step w-full cursor-pointer"
+                    data-state={state}
+                    onClick={() => goToStep(item.num)}
+                  >
+                    <span className="wizard-badge" aria-hidden="true">{badgeContent}</span>
+                    <span>{item.label}</span>
+                  </button>
+                ) : (
+                  <div
+                    className="wizard-step"
+                    data-state={state}
+                    aria-current={state === "active" ? "step" : undefined}
+                  >
+                    <span className="wizard-badge" aria-hidden="true">{badgeContent}</span>
+                    <span>{item.label}</span>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+
+      {effectiveStep === 1 && (
+        <>
+          <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] lg:gap-8">
+            <div role="group" aria-label={t("calendar")} className="panel">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-lg font-bold tracking-tight capitalize sm:text-xl">{heading}</h3>
+                <div className="flex gap-2">
+                  {previousMonth ? (
+                    <Link scroll={false} className="icon-button" href={monthLink(previousMonth)}
+                      aria-label={t("previous")} title={t("previous")}>
+                      <Chevron direction="left" />
+                    </Link>
+                  ) : <span className="icon-button" aria-hidden="true" data-disabled="true"><Chevron direction="left" /></span>}
+                  {nextMonth ? (
+                    <Link scroll={false} className="icon-button" href={monthLink(nextMonth)}
+                      aria-label={t("next")} title={t("next")}>
+                      <Chevron direction="right" />
+                    </Link>
+                  ) : <span className="icon-button" aria-hidden="true" data-disabled="true"><Chevron direction="right" /></span>}
+                </div>
+              </div>
+
+              <div className="mt-5 grid grid-cols-7 gap-1 text-center text-xs font-semibold tracking-wide text-muted uppercase sm:gap-1.5">
+                {weekdays.map((day) => (
+                  <abbr key={day} title={t(day)} className="py-1 no-underline">{t(`weekdaysShort.${day}`)}</abbr>
+                ))}
+              </div>
+              <div className="mt-1.5 grid grid-cols-7 gap-1 sm:gap-1.5">
+                {Array.from({ length: offset }, (_, index) => <span key={`empty-${index}`} aria-hidden="true" />)}
+                {days.map((day) => {
+                  const number = Temporal.PlainDate.from(day.date).day;
+                  const hasSelection = selectedEntries.some(([, item]) => item.eventDate === day.date);
+                  const canJoinWaitlistOnUnavailable = Boolean(
+                    waitlistEnabled
+                    && day.status === "unavailable"
+                    && day.hasConfirmedBlock
+                    && (day.openWindows?.length ?? 0) > 0,
+                  );
+                  const interactive = day.status !== "unavailable" || canJoinWaitlistOnUnavailable;
+                  return (
+                    <button key={day.date} type="button" className="day" data-status={day.status}
+                      data-active={active === day.date || undefined}
+                      data-today={day.date === today || undefined}
+                      data-selected={hasSelection || undefined}
+                      aria-current={day.date === today ? "date" : undefined}
+                      disabled={!interactive}
+                      aria-pressed={active === day.date} aria-label={`${number} ${t(day.status)}`}
+                      onClick={() => choose(day.date)}>
+                      <span className="day-number">{number}</span>
+                      <span className="day-dot" aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+
+              <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2.5 border-t border-rule pt-4 text-sm" aria-label={t("legend")}>
+                {statuses.map((status) => (
+                  <li key={status} className="flex items-center gap-2">
+                    <span className="legend-swatch" data-status={status} aria-hidden="true" />
+                    {t(status)}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-xs text-muted">{t("timezone")}</p>
+            </div>
+
+            <div className="grid gap-5 lg:sticky lg:top-6">
+              <div ref={details} className="panel scroll-mt-6">
+                {!open ? (
+                  <div className="flex flex-col items-center gap-3 py-6 text-center">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-9 text-muted" fill="none"
+                      stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="4.5" width="18" height="16" rx="2.5" />
+                      <path d="M3 9.5h18M8 2.5v4M16 2.5v4" />
+                    </svg>
+                    <p className="max-w-[18rem] text-muted">{t("pickDay")}</p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <h3 className="text-lg font-bold tracking-tight first-letter:uppercase">{longDay.format(atNoon(open.date))}</h3>
+                      <span className="status-badge" data-status={open.status}>{t(open.status)}</span>
+                    </div>
+                    {open.cities.length > 0 && (
+                      <p className="mt-2 text-sm text-muted">
+                        {t("gigCities", { cities: new Intl.ListFormat(locale, { type: "conjunction" }).format(open.cities) })}
+                      </p>
+                    )}
+                    {open.status === "pending" && <p className="mt-3 text-sm text-muted">{t("pendingHint")}</p>}
+                    {open.status === "unavailable" && showWaitlistPanel && (
+                      <p className="mt-3 text-sm text-muted">{t("unavailableWaitlistHint")}</p>
+                    )}
+                    {timelineSpan && open.free.length > 0 && (() => {
+                      const total = Math.max(1, timelineSpan.end - timelineSpan.start);
+                      const leftPct = (value: number) => `${Math.max(0, Math.min(100, ((value - timelineSpan.start) / total) * 100))}%`;
+                      const widthPct = (spanMs: number) => `${Math.max(0, Math.min(100, (spanMs / total) * 100))}%`;
+                      const isPartial = open.status === "partial";
+                      return (
+                        <div className="mt-4 rounded-xl border border-rule bg-paper/60 p-3">
+                          <div
+                            className="timeline-track"
+                            data-partial={isPartial || undefined}
+                            role="img"
+                            aria-label={t("timelineLabel", {
+                              start: clock(timelineSpan.start, open.date),
+                              end: clock(timelineSpan.end, open.date),
+                            })}
+                          >
+                            {open.free.map((w) => (
+                              <span
+                                key={`free-${w.start}`}
+                                className="timeline-free"
+                                style={{ left: leftPct(w.start), width: widthPct(w.end - w.start) }}
+                              />
+                            ))}
+                            {freeDrafts.map(({ draft }, index) => {
+                              const isSaved = Boolean(selected[draft.key]);
+                              const isDrafted = Boolean(drafts[draft.key]);
+                              const anyInteracted = freeDrafts.some((item) => Boolean(drafts[item.draft.key] || selected[item.draft.key]));
+                              if (!isSaved && !isDrafted && (anyInteracted || index > 0)) return null;
+                              return (
+                                <span
+                                  key={`sel-${draft.key}`}
+                                  className="timeline-selection"
+                                  data-saved={isSaved || undefined}
+                                  style={{ left: leftPct(draft.start.start), width: widthPct(draft.end - draft.start.start) }}
+                                />
+                              );
+                            })}
+                          </div>
+                          <div className="mt-1.5 flex items-center justify-between text-xs font-medium text-muted tabular-nums">
+                            <span>{clock(timelineSpan.start, open.date)}</span>
+                            <span>{clock(timelineSpan.end, open.date)}</span>
+                          </div>
+                          <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] font-semibold text-muted">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="size-2.5 rounded-sm border border-[var(--available-line)] bg-[var(--available-bg)]" aria-hidden="true" />
+                              {t("timelineFree")}
+                            </span>
+                            {isPartial && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="timeline-busy-swatch size-2.5 rounded-sm border border-rule" aria-hidden="true" />
+                                {t("timelineBusy")}
+                              </span>
+                            )}
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="size-2.5 rounded-full bg-ink" aria-hidden="true" />
+                              {t("timelineSelected")}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    {freeDrafts.map(({ window, draft }) => {
+                      const start = draft.start.start;
+                      const end = draft.end;
+                      const saved = selected[draft.key];
+                      const unchanged = saved?.start === start && saved.end === end;
+                      const windowMinutes = Math.round((window.end - window.start) / 60_000);
+                      const presetMinutes = Array.from(new Set([minMinutes, 60, 120, 180, 240]))
+                        .filter((m) => m >= minMinutes && m < windowMinutes && m % stepMinutes === 0)
+                        .slice(0, 4);
+                      const showFullWindowChip = windowMinutes > minMinutes;
+                      const isFullWindow = start === draft.choices[0].start && end === window.end;
+                      return (
+                        <div key={window.start} className="slot-picker mt-4 border-t border-rule pt-4">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <p className="text-sm font-semibold">{t("freeWindow", { range: range(window.start, window.end, open.date) })}</p>
+                            <span className="text-xs font-semibold text-muted">{t("duration", { duration: duration(end - start) })}</span>
+                          </div>
+                          {(presetMinutes.length > 0 || showFullWindowChip) && (
+                            <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label={t("quickDurations")}>
+                              {presetMinutes.map((mins) => {
+                                const presetMs = mins * 60_000;
+                                const activeChip = end - start === presetMs && !(isFullWindow && !showFullWindowChip);
+                                return (
+                                  <button
+                                    key={mins}
+                                    type="button"
+                                    className="duration-chip"
+                                    aria-pressed={activeChip}
+                                    onClick={() => {
+                                      const candidateEnd = start + presetMs;
+                                      if (candidateEnd <= window.end && draft.ends.includes(candidateEnd)) {
+                                        setDrafts((current) => ({ ...current, [draft.key]: { start, end: candidateEnd } }));
+                                        return;
+                                      }
+                                      const shifted = [...draft.choices]
+                                        .reverse()
+                                        .find((choice) => choice.start + presetMs <= window.end && choice.ends.includes(choice.start + presetMs));
+                                      if (shifted) {
+                                        setDrafts((current) => ({ ...current, [draft.key]: { start: shifted.start, end: shifted.start + presetMs } }));
+                                      }
+                                    }}
+                                  >
+                                    {duration(presetMs)}
+                                  </button>
+                                );
+                              })}
+                              {showFullWindowChip && (
+                                <button
+                                  type="button"
+                                  className="duration-chip"
+                                  aria-pressed={isFullWindow}
+                                  onClick={() => {
+                                    setDrafts((current) => ({
+                                      ...current,
+                                      [draft.key]: { start: draft.choices[0].start, end: window.end },
+                                    }));
+                                  }}
+                                >
+                                  {t("fullWindow")}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                          <div className="mt-3 grid grid-cols-2 gap-3">
+                            <label className="field">{t("start")}
+                              <select value={start} onChange={(event) => {
+                                const nextStart = Number(event.target.value);
+                                const next = draft.choices.find((choice) => choice.start === nextStart);
+                                const currentDuration = end - start;
+                                const preservedEnd = nextStart + currentDuration;
+                                const nextEnd = next?.ends.includes(preservedEnd) ? preservedEnd : (next?.ends.at(-1) ?? nextStart);
+                                setDrafts((current) => ({
+                                  ...current, [draft.key]: { start: nextStart, end: nextEnd },
+                                }));
+                              }}>
+                                {draft.choices.map((choice) => (
+                                  <option key={choice.start} value={choice.start}>{clock(choice.start, open.date)}</option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="field">{t("end")}
+                              <select value={end} onChange={(event) => {
+                                setDrafts((current) => ({ ...current, [draft.key]: { start, end: Number(event.target.value) } }));
+                              }}>
+                                {draft.ends.map((option) => (
+                                  <option key={option} value={option}>{clock(option, open.date)}</option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+                          {minMinutes > 60 && (
+                            <p className="mt-2 text-xs text-muted">{t("minDurationNote", { duration: duration(minimum) })}</p>
+                          )}
+                          <button type="button" className="primary mt-4 w-full" onClick={() => {
+                            setErrorKey(null);
+                            setWaitlistFallbackSlot(null);
+                            setSelected((current) => ({ ...current, [draft.key]: { eventDate: open.date, start, end } }));
+                            goToStep(2);
+                          }}>
+                            {t("continueWithSlot")} <span aria-hidden="true">→</span>
+                          </button>
+                          <button type="button" className="month-link mt-2.5 w-full text-center" disabled={unchanged} onClick={() => {
+                            setErrorKey(null);
+                            setWaitlistFallbackSlot(null);
+                            setSelected((current) => ({ ...current, [draft.key]: { eventDate: open.date, start, end } }));
+                          }}>
+                            {unchanged ? t("added") : saved ? t("update") : t("add")}
+                          </button>
+                        </div>
+                      );
+                    })}
+                    {open.free.length > 0 && selectedEntries.length > 0 && (
+                      <button
+                        type="button"
+                        className="month-link mt-3 w-full text-center lg:hidden"
+                        onClick={scrollToRequest}
+                      >
+                        {t("continueToRequest")} ↓
+                      </button>
+                    )}
+                    {open.free.length > 0 && <p className="mt-4 text-xs text-muted">{t("requestNote")}</p>}
+
+                    {showWaitlistPanel && waitlistDraft && waitlistDraft.start && waitlistDraft.end != null && (
+                      <div className="mt-4 grid gap-3.5 border-t border-rule pt-4">
+                        <p className="text-xs font-semibold text-muted">
+                          {t("queueCount", { count: waitlistJoined?.date === open.date ? waitlistJoined.aheadCount : (open.queueCount ?? 0) })}
+                        </p>
+                        {waitlistJoined?.date === open.date ? (
+                          <div role="status" className="grid gap-1.5 rounded-xl border border-rule bg-paper p-3.5 text-sm">
+                            <p className="font-bold">{tw("joinedHeading")}</p>
+                            <p className="text-muted">{tw("joinedDetail")}</p>
+                          </div>
+                        ) : (
+                          <form
+                            className="slot-picker grid gap-3"
+                            onSubmit={(event) => handleWaitlistSubmit(
+                              { eventDate: open.date, start: waitlistDraft.start!.start, end: waitlistDraft.end! },
+                              event,
+                            )}
+                          >
+                            <div>
+                              <h4 className="font-bold tracking-tight">{tw("joinTitle")}</h4>
+                              <p className="mt-1 text-xs text-muted">{tw("joinHint")}</p>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                              <label className="field">{t("start")}
+                                <select value={waitlistDraft.start.start} onChange={(event) => {
+                                  const nextStart = Number(event.target.value);
+                                  const next = waitlistDraft.choices.find((choice) => choice.start === nextStart);
+                                  setDrafts((current) => ({
+                                    ...current,
+                                    [waitlistDraft.key]: { start: nextStart, end: next?.ends.at(-1) ?? nextStart },
+                                  }));
+                                }}>
+                                  {waitlistDraft.choices.map((choice) => (
+                                    <option key={choice.start} value={choice.start}>{clock(choice.start, open.date)}</option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label className="field">{t("end")}
+                                <select value={waitlistDraft.end} onChange={(event) => {
+                                  setDrafts((current) => ({
+                                    ...current,
+                                    [waitlistDraft.key]: { start: waitlistDraft.start!.start, end: Number(event.target.value) },
+                                  }));
+                                }}>
+                                  {waitlistDraft.ends.map((option) => (
+                                    <option key={option} value={option}>{clock(option, open.date)}</option>
+                                  ))}
+                                </select>
+                              </label>
+                            </div>
+                            <fieldset disabled={joiningWaitlist} className="grid gap-3">
+                              <label className="field">{tb("name")}
+                                <input name="clientName" required minLength={2} maxLength={120} autoComplete="name" />
+                              </label>
+                              <label className="field">{tb("email")}
+                                <input type="email" name="clientEmail" required maxLength={254} autoComplete="email" />
+                              </label>
+                              <label className="field">{tb("phone")}
+                                <input type="tel" name="clientPhone" required minLength={7} maxLength={32} autoComplete="tel" />
+                              </label>
+                              {turnstileSiteKey && (
+                                <div className="cf-turnstile" data-sitekey={turnstileSiteKey} />
+                              )}
+                              {waitlistErrorKey && (
+                                <p role="alert" className="text-sm font-semibold text-accent">
+                                  {waitlistErrorKey === "botCheckFailed" || waitlistErrorKey === "failed"
+                                    ? tb(waitlistErrorKey as "failed")
+                                    : tw(waitlistErrorKey as "alreadyOnList")}
+                                </p>
+                              )}
+                              <button type="submit" className="primary mt-1 w-full" disabled={joiningWaitlist}>
+                                {joiningWaitlist ? tw("joining") : tw("joinButton")}
+                              </button>
+                            </fieldset>
+                          </form>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-7 gap-1 text-center text-xs font-semibold tracking-wide text-muted uppercase sm:gap-1.5">
-            {weekdays.map((day) => (
-              <abbr key={day} title={t(day)} className="py-1 no-underline">{t(`weekdaysShort.${day}`)}</abbr>
-            ))}
-          </div>
-          <div className="mt-1.5 grid grid-cols-7 gap-1 sm:gap-1.5">
-            {Array.from({ length: offset }, (_, index) => <span key={`empty-${index}`} aria-hidden="true" />)}
-            {days.map((day) => {
-              const number = Temporal.PlainDate.from(day.date).day;
-              const hasSelection = selectedEntries.some(([, item]) => item.eventDate === day.date);
-              const canJoinWaitlistOnUnavailable = Boolean(
-                waitlistEnabled
-                && day.status === "unavailable"
-                && day.hasConfirmedBlock
-                && (day.openWindows?.length ?? 0) > 0,
-              );
-              const interactive = day.status !== "unavailable" || canJoinWaitlistOnUnavailable;
-              return (
-                <button key={day.date} type="button" className="day" data-status={day.status}
-                  data-active={active === day.date || undefined}
-                  data-today={day.date === today || undefined}
-                  data-selected={hasSelection || undefined}
-                  aria-current={day.date === today ? "date" : undefined}
-                  disabled={!interactive}
-                  aria-pressed={active === day.date} aria-label={`${number} ${t(day.status)}`}
-                  onClick={() => choose(day.date)}>
-                  <span className="day-number">{number}</span>
-                  <span className="day-dot" aria-hidden="true" />
-                </button>
-              );
-            })}
-          </div>
-
-          <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2.5 border-t border-rule pt-4 text-sm" aria-label={t("legend")}>
-            {statuses.map((status) => (
-              <li key={status} className="flex items-center gap-2">
-                <span className="legend-swatch" data-status={status} aria-hidden="true" />
-                {t(status)}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-xs text-muted">{t("timezone")}</p>
-        </div>
-
-        <div className="grid gap-5 lg:sticky lg:top-6">
-          <div ref={details} className="panel scroll-mt-6">
-            {!open ? (
-              <div className="flex flex-col items-center gap-3 py-6 text-center">
-                <svg aria-hidden="true" viewBox="0 0 24 24" className="size-9 text-muted" fill="none"
-                  stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="4.5" width="18" height="16" rx="2.5" />
-                  <path d="M3 9.5h18M8 2.5v4M16 2.5v4" />
-                </svg>
-                <p className="max-w-[18rem] text-muted">{t("pickDay")}</p>
-              </div>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <h3 className="text-lg font-bold tracking-tight first-letter:uppercase">{longDay.format(atNoon(open.date))}</h3>
-                  <span className="status-badge" data-status={open.status}>{t(open.status)}</span>
-                </div>
-                {open.cities.length > 0 && (
-                  <p className="mt-2 text-sm text-muted">
-                    {t("gigCities", { cities: new Intl.ListFormat(locale, { type: "conjunction" }).format(open.cities) })}
-                  </p>
-                )}
-                {open.status === "pending" && <p className="mt-3 text-sm text-muted">{t("pendingHint")}</p>}
-                {open.status === "unavailable" && showWaitlistPanel && (
-                  <p className="mt-3 text-sm text-muted">{t("unavailableWaitlistHint")}</p>
-                )}
-                {timelineSpan && open.free.length > 0 && (() => {
-                  const total = Math.max(1, timelineSpan.end - timelineSpan.start);
-                  const leftPct = (value: number) => `${Math.max(0, Math.min(100, ((value - timelineSpan.start) / total) * 100))}%`;
-                  const widthPct = (spanMs: number) => `${Math.max(0, Math.min(100, (spanMs / total) * 100))}%`;
-                  const isPartial = open.status === "partial";
-                  return (
-                    <div className="mt-4 rounded-xl border border-rule bg-paper/60 p-3">
-                      <div
-                        className="timeline-track"
-                        data-partial={isPartial || undefined}
-                        role="img"
-                        aria-label={t("timelineLabel", {
-                          start: clock(timelineSpan.start, open.date),
-                          end: clock(timelineSpan.end, open.date),
-                        })}
-                      >
-                        {open.free.map((w) => (
-                          <span
-                            key={`free-${w.start}`}
-                            className="timeline-free"
-                            style={{ left: leftPct(w.start), width: widthPct(w.end - w.start) }}
-                          />
-                        ))}
-                        {freeDrafts.map(({ draft }, index) => {
-                          const isSaved = Boolean(selected[draft.key]);
-                          const isDrafted = Boolean(drafts[draft.key]);
-                          const anyInteracted = freeDrafts.some((item) => Boolean(drafts[item.draft.key] || selected[item.draft.key]));
-                          if (!isSaved && !isDrafted && (anyInteracted || index > 0)) return null;
-                          return (
-                            <span
-                              key={`sel-${draft.key}`}
-                              className="timeline-selection"
-                              data-saved={isSaved || undefined}
-                              style={{ left: leftPct(draft.start.start), width: widthPct(draft.end - draft.start.start) }}
-                            />
-                          );
-                        })}
-                      </div>
-                      <div className="mt-1.5 flex items-center justify-between text-xs font-medium text-muted tabular-nums">
-                        <span>{clock(timelineSpan.start, open.date)}</span>
-                        <span>{clock(timelineSpan.end, open.date)}</span>
-                      </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] font-semibold text-muted">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2.5 rounded-sm border border-[var(--available-line)] bg-[var(--available-bg)]" aria-hidden="true" />
-                          {t("timelineFree")}
-                        </span>
-                        {isPartial && (
-                          <span className="inline-flex items-center gap-1.5">
-                            <span className="timeline-busy-swatch size-2.5 rounded-sm border border-rule" aria-hidden="true" />
-                            {t("timelineBusy")}
-                          </span>
-                        )}
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2.5 rounded-full bg-ink" aria-hidden="true" />
-                          {t("timelineSelected")}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })()}
-                {freeDrafts.map(({ window, draft }) => {
-                  const start = draft.start.start;
-                  const end = draft.end;
-                  const saved = selected[draft.key];
-                  const unchanged = saved?.start === start && saved.end === end;
-                  const windowMinutes = Math.round((window.end - window.start) / 60_000);
-                  const presetMinutes = Array.from(new Set([minMinutes, 60, 120, 180, 240]))
-                    .filter((m) => m >= minMinutes && m < windowMinutes && m % stepMinutes === 0)
-                    .slice(0, 4);
-                  const showFullWindowChip = windowMinutes > minMinutes;
-                  const isFullWindow = start === draft.choices[0].start && end === window.end;
-                  return (
-                    <div key={window.start} className="slot-picker mt-4 border-t border-rule pt-4">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <p className="text-sm font-semibold">{t("freeWindow", { range: range(window.start, window.end, open.date) })}</p>
-                        <span className="text-xs font-semibold text-muted">{t("duration", { duration: duration(end - start) })}</span>
-                      </div>
-                      {(presetMinutes.length > 0 || showFullWindowChip) && (
-                        <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label={t("quickDurations")}>
-                          {presetMinutes.map((mins) => {
-                            const presetMs = mins * 60_000;
-                            const activeChip = end - start === presetMs && !(isFullWindow && !showFullWindowChip);
-                            return (
-                              <button
-                                key={mins}
-                                type="button"
-                                className="duration-chip"
-                                aria-pressed={activeChip}
-                                onClick={() => {
-                                  const candidateEnd = start + presetMs;
-                                  if (candidateEnd <= window.end && draft.ends.includes(candidateEnd)) {
-                                    setDrafts((current) => ({ ...current, [draft.key]: { start, end: candidateEnd } }));
-                                    return;
-                                  }
-                                  const shifted = [...draft.choices]
-                                    .reverse()
-                                    .find((choice) => choice.start + presetMs <= window.end && choice.ends.includes(choice.start + presetMs));
-                                  if (shifted) {
-                                    setDrafts((current) => ({ ...current, [draft.key]: { start: shifted.start, end: shifted.start + presetMs } }));
-                                  }
-                                }}
-                              >
-                                {duration(presetMs)}
-                              </button>
-                            );
-                          })}
-                          {showFullWindowChip && (
-                            <button
-                              type="button"
-                              className="duration-chip"
-                              aria-pressed={isFullWindow}
-                              onClick={() => {
-                                setDrafts((current) => ({
-                                  ...current,
-                                  [draft.key]: { start: draft.choices[0].start, end: window.end },
-                                }));
-                              }}
-                            >
-                              {t("fullWindow")}
-                            </button>
-                          )}
-                        </div>
-                      )}
-                      <div className="mt-3 grid grid-cols-2 gap-3">
-                        <label className="field">{t("start")}
-                          <select value={start} onChange={(event) => {
-                            const nextStart = Number(event.target.value);
-                            const next = draft.choices.find((choice) => choice.start === nextStart);
-                            const currentDuration = end - start;
-                            const preservedEnd = nextStart + currentDuration;
-                            const nextEnd = next?.ends.includes(preservedEnd) ? preservedEnd : (next?.ends.at(-1) ?? nextStart);
-                            setDrafts((current) => ({
-                              ...current, [draft.key]: { start: nextStart, end: nextEnd },
-                            }));
-                          }}>
-                            {draft.choices.map((choice) => (
-                              <option key={choice.start} value={choice.start}>{clock(choice.start, open.date)}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="field">{t("end")}
-                          <select value={end} onChange={(event) => {
-                            setDrafts((current) => ({ ...current, [draft.key]: { start, end: Number(event.target.value) } }));
-                          }}>
-                            {draft.ends.map((option) => (
-                              <option key={option} value={option}>{clock(option, open.date)}</option>
-                            ))}
-                          </select>
-                        </label>
-                      </div>
-                      {minMinutes > 60 && (
-                        <p className="mt-2 text-xs text-muted">{t("minDurationNote", { duration: duration(minimum) })}</p>
-                      )}
-                      <button type="button" className="primary mt-4 w-full" disabled={unchanged} onClick={() => {
-                        setErrorKey(null);
-                        setWaitlistFallbackSlot(null);
-                        setSelected((current) => ({ ...current, [draft.key]: { eventDate: open.date, start, end } }));
-                      }}>
-                        {unchanged ? t("added") : saved ? t("update") : t("add")}
-                      </button>
-                    </div>
-                  );
-                })}
-                {open.free.length > 0 && selectedEntries.length > 0 && (
-                  <button
-                    type="button"
-                    className="month-link mt-3 w-full text-center lg:hidden"
-                    onClick={scrollToRequest}
-                  >
-                    {t("continueToRequest")} ↓
-                  </button>
-                )}
-                {open.free.length > 0 && <p className="mt-4 text-xs text-muted">{t("requestNote")}</p>}
-
-                {showWaitlistPanel && waitlistDraft && waitlistDraft.start && waitlistDraft.end != null && (
-                  <div className="mt-4 border-t border-rule pt-4 grid gap-3.5">
-                    <p className="text-xs font-semibold text-muted">
-                      {t("queueCount", { count: waitlistJoined?.date === open.date ? waitlistJoined.aheadCount : (open.queueCount ?? 0) })}
-                    </p>
-                    {waitlistJoined?.date === open.date ? (
-                      <div role="status" className="grid gap-1.5 rounded-xl border border-rule bg-paper p-3.5 text-sm">
-                        <p className="font-bold">{tw("joinedHeading")}</p>
-                        <p className="text-muted">{tw("joinedDetail")}</p>
-                      </div>
-                    ) : (
-                      <form
-                        className="slot-picker grid gap-3"
-                        onSubmit={(event) => handleWaitlistSubmit(
-                          { eventDate: open.date, start: waitlistDraft.start!.start, end: waitlistDraft.end! },
-                          event,
-                        )}
-                      >
-                        <div>
-                          <h4 className="font-bold tracking-tight">{tw("joinTitle")}</h4>
-                          <p className="mt-1 text-xs text-muted">{tw("joinHint")}</p>
-                        </div>
-                        <div className="grid grid-cols-2 gap-3">
-                          <label className="field">{t("start")}
-                            <select value={waitlistDraft.start.start} onChange={(event) => {
-                              const nextStart = Number(event.target.value);
-                              const next = waitlistDraft.choices.find((choice) => choice.start === nextStart);
-                              setDrafts((current) => ({
-                                ...current,
-                                [waitlistDraft.key]: { start: nextStart, end: next?.ends.at(-1) ?? nextStart },
-                              }));
-                            }}>
-                              {waitlistDraft.choices.map((choice) => (
-                                <option key={choice.start} value={choice.start}>{clock(choice.start, open.date)}</option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="field">{t("end")}
-                            <select value={waitlistDraft.end} onChange={(event) => {
-                              setDrafts((current) => ({
-                                ...current,
-                                [waitlistDraft.key]: { start: waitlistDraft.start!.start, end: Number(event.target.value) },
-                              }));
-                            }}>
-                              {waitlistDraft.ends.map((option) => (
-                                <option key={option} value={option}>{clock(option, open.date)}</option>
-                              ))}
-                            </select>
-                          </label>
-                        </div>
-                        <fieldset disabled={joiningWaitlist} className="grid gap-3">
-                          <label className="field">{tb("name")}
-                            <input name="clientName" required minLength={2} maxLength={120} autoComplete="name" />
-                          </label>
-                          <label className="field">{tb("email")}
-                            <input type="email" name="clientEmail" required maxLength={254} autoComplete="email" />
-                          </label>
-                          <label className="field">{tb("phone")}
-                            <input type="tel" name="clientPhone" required minLength={7} maxLength={32} autoComplete="tel" />
-                          </label>
-                          {turnstileSiteKey && (
-                            <div className="cf-turnstile" data-sitekey={turnstileSiteKey} />
-                          )}
-                          {waitlistErrorKey && (
-                            <p role="alert" className="text-sm font-semibold text-accent">
-                              {waitlistErrorKey === "botCheckFailed" || waitlistErrorKey === "failed"
-                                ? tb(waitlistErrorKey as "failed")
-                                : tw(waitlistErrorKey as "alreadyOnList")}
-                            </p>
-                          )}
-                          <button type="submit" className="primary mt-1 w-full" disabled={joiningWaitlist}>
-                            {joiningWaitlist ? tw("joining") : tw("joinButton")}
-                          </button>
-                        </fieldset>
-                      </form>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {(selectedEntries.length > 0 || Boolean(waitlistFallbackSlot)) && (
-          <div ref={requestCard} className="panel scroll-mt-6">
-            {selectedEntries.length > 0 && (
+          {selectedEntries.length > 0 && (
+            <div ref={requestCard} className="panel mt-5 scroll-mt-6">
               <div role="status" aria-label={t("selection")}>
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="text-lg font-bold tracking-tight">{t("selection")}</h3>
-                  <span className="count-badge">{t("selectionCount", { count: selectedEntries.length })}</span>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <h3 className="text-lg font-bold tracking-tight">{t("selection")}</h3>
+                    <span className="count-badge">{t("selectionCount", { count: selectedEntries.length })}</span>
+                  </div>
+                  <button type="button" className="primary w-full sm:w-auto" onClick={() => goToStep(2)}>
+                    {t("continueToDetails")} <span aria-hidden="true">→</span>
+                  </button>
                 </div>
-                <ul className="mt-2 divide-y divide-rule">
+                <ul className="mt-3 divide-y divide-rule border-t border-rule">
                   {selectedEntries.map(([key, interval]) => {
                     const label = longDay.format(atNoon(interval.eventDate));
                     const hours = range(interval.start, interval.end, interval.eventDate);
@@ -626,99 +703,299 @@ export function AvailabilityCalendar({
                   })}
                 </ul>
               </div>
-            )}
+            </div>
+          )}
+        </>
+      )}
 
-            {selectedEntries.length > 0 && (
-              <form className="mt-4 grid gap-4 border-t border-rule pt-4" onSubmit={handleInquirySubmit}>
-                <div>
-                  <h4 className="font-bold tracking-tight">{tb("formTitle")}</h4>
-                  <p className="mt-1 text-xs text-muted">{tb("formHint")}</p>
-                </div>
-                <fieldset disabled={submitting} className="grid gap-4">
-                  <div className="grid gap-3">
-                    <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("eventSection")}</p>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="field">{tb("eventType")}
-                        <select name="eventTypeId" required defaultValue={eventTypes[0]?.id ?? ""}>
-                          {eventTypes.map((type) => (
-                            <option key={type.id} value={type.id}>{type.label}</option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="field">{tb("city")}
-                        <input name="locationCity" required minLength={2} maxLength={120} />
-                      </label>
+      {effectiveStep === 2 && (
+        <div className="panel mx-auto mt-6 max-w-2xl">
+          <div className="rounded-xl border border-rule bg-paper/60 p-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-sm font-bold tracking-tight">{t("selection")}</h3>
+                <span className="count-badge">{t("selectionCount", { count: selectedEntries.length })}</span>
+              </div>
+              <button type="button" className="text-link text-sm" onClick={() => goToStep(1)}>
+                {t("edit")}
+              </button>
+            </div>
+            <ul className="mt-2 divide-y divide-rule/70">
+              {selectedEntries.map(([key, interval]) => {
+                const label = longDay.format(atNoon(interval.eventDate));
+                const hours = range(interval.start, interval.end, interval.eventDate);
+                return (
+                  <li key={key} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <div className="min-w-0">
+                      <span className="font-semibold first-letter:uppercase">{label}</span>
+                      <span className="text-muted"> · {t("selectedSummary", { range: hours, duration: duration(interval.end - interval.start) })}</span>
                     </div>
-                    <label className="field">{tb("venue")}
-                      <input name="locationVenue" maxLength={200} />
-                    </label>
-                  </div>
-                  <div className="grid gap-3 border-t border-rule/70 pt-3.5">
-                    <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("contactSection")}</p>
-                    <label className="field">{tb("name")}
-                      <input name="clientName" required minLength={2} maxLength={120} autoComplete="name" />
-                    </label>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="field">{tb("email")}
-                        <input type="email" name="clientEmail" required maxLength={254} autoComplete="email" />
-                      </label>
-                      <label className="field">{tb("phone")}
-                        <input type="tel" name="clientPhone" required minLength={7} maxLength={32} autoComplete="tel" />
-                      </label>
-                    </div>
-                    <label className="field">{tb("message")}
-                      <textarea name="message" rows={2} maxLength={2000} />
-                    </label>
-                  </div>
-                  {turnstileSiteKey && (
-                    <div className="cf-turnstile" data-sitekey={turnstileSiteKey} />
-                  )}
-                  {errorKey && (
-                    <p role="alert" className="text-sm font-semibold text-accent">{tb(errorKey as "failed")}</p>
-                  )}
-                  <button type="submit" className="primary mt-1 w-full" disabled={submitting}>
-                    {submitting ? tb("submitting") : tb("submit")}
-                  </button>
-                </fieldset>
-              </form>
-            )}
-
-            {waitlistFallbackSlot && (
-              <form
-                className={selectedEntries.length > 0 ? "mt-4 grid gap-3 border-t border-rule pt-4" : "grid gap-3"}
-                onSubmit={(event) => handleWaitlistSubmit(waitlistFallbackSlot, event)}
-              >
-                <div>
-                  <h4 className="font-bold tracking-tight">{tw("joinTitle")}</h4>
-                  <p className="mt-1 text-xs text-muted">{tw("joinHint")}</p>
-                </div>
-                <fieldset disabled={joiningWaitlist} className="grid gap-3">
-                  <label className="field">{tb("name")}
-                    <input name="clientName" required minLength={2} maxLength={120} autoComplete="name" />
-                  </label>
-                  <label className="field">{tb("email")}
-                    <input type="email" name="clientEmail" required maxLength={254} autoComplete="email" />
-                  </label>
-                  <label className="field">{tb("phone")}
-                    <input type="tel" name="clientPhone" required minLength={7} maxLength={32} autoComplete="tel" />
-                  </label>
-                  {waitlistErrorKey && (
-                    <p role="alert" className="text-sm font-semibold text-accent">
-                      {waitlistErrorKey === "botCheckFailed" || waitlistErrorKey === "failed"
-                        ? tb(waitlistErrorKey as "failed")
-                        : tw(waitlistErrorKey as "alreadyOnList")}
-                    </p>
-                  )}
-                  <button type="submit" className="primary w-full" disabled={joiningWaitlist}>
-                    {joiningWaitlist ? tw("joining") : tw("joinButton")}
-                  </button>
-                </fieldset>
-              </form>
-            )}
+                  </li>
+                );
+              })}
+            </ul>
           </div>
+
+          <form
+            className="mt-5 grid gap-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setErrorKey(null);
+              goToStep(3);
+            }}
+          >
+            <div>
+              <h3 className="text-xl font-bold tracking-tight">{tb("formTitle")}</h3>
+              <p className="mt-1 text-sm text-muted">{tb("formHint")}</p>
+            </div>
+
+            <div className="grid gap-3.5">
+              <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("eventSection")}</p>
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <label className="field">{tb("eventType")}
+                  <select
+                    name="eventTypeId"
+                    required
+                    value={formValues.eventTypeId}
+                    onChange={(event) => setFormValues((prev) => ({ ...prev, eventTypeId: event.target.value }))}
+                  >
+                    {eventTypes.map((type) => (
+                      <option key={type.id} value={type.id}>{type.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">{tb("city")}
+                  <input
+                    name="locationCity"
+                    required
+                    minLength={2}
+                    maxLength={120}
+                    value={formValues.locationCity}
+                    onChange={(event) => setFormValues((prev) => ({ ...prev, locationCity: event.target.value }))}
+                  />
+                </label>
+              </div>
+              <label className="field">{tb("venue")}
+                <input
+                  name="locationVenue"
+                  maxLength={200}
+                  value={formValues.locationVenue}
+                  onChange={(event) => setFormValues((prev) => ({ ...prev, locationVenue: event.target.value }))}
+                />
+              </label>
+            </div>
+
+            <div className="grid gap-3.5 border-t border-rule pt-4">
+              <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("contactSection")}</p>
+              <label className="field">{tb("name")}
+                <input
+                  name="clientName"
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  autoComplete="name"
+                  value={formValues.clientName}
+                  onChange={(event) => setFormValues((prev) => ({ ...prev, clientName: event.target.value }))}
+                />
+              </label>
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <label className="field">{tb("email")}
+                  <input
+                    type="email"
+                    name="clientEmail"
+                    required
+                    maxLength={254}
+                    autoComplete="email"
+                    value={formValues.clientEmail}
+                    onChange={(event) => setFormValues((prev) => ({ ...prev, clientEmail: event.target.value }))}
+                  />
+                </label>
+                <label className="field">{tb("phone")}
+                  <input
+                    type="tel"
+                    name="clientPhone"
+                    required
+                    minLength={7}
+                    maxLength={32}
+                    autoComplete="tel"
+                    value={formValues.clientPhone}
+                    onChange={(event) => setFormValues((prev) => ({ ...prev, clientPhone: event.target.value }))}
+                  />
+                </label>
+              </div>
+              <label className="field">{tb("message")}
+                <textarea
+                  name="message"
+                  rows={2}
+                  maxLength={2000}
+                  value={formValues.message}
+                  onChange={(event) => setFormValues((prev) => ({ ...prev, message: event.target.value }))}
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-col-reverse gap-3 border-t border-rule pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <button type="button" className="month-link w-full text-center sm:w-auto" onClick={() => goToStep(1)}>
+                <span aria-hidden="true">←</span> {t("back")}
+              </button>
+              <button type="submit" className="primary w-full sm:w-auto">
+                {tb("reviewButton")} <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {effectiveStep === 3 && (
+        <div className="mx-auto mt-6 grid max-w-2xl gap-5">
+          {selectedEntries.length > 0 && (
+            <form className="panel grid gap-5" onSubmit={handleInquirySubmit}>
+              <div>
+                <h3 className="text-xl font-bold tracking-tight">{tb("reviewTitle")}</h3>
+                <p className="mt-1 text-sm text-muted">{tb("reviewHint")}</p>
+              </div>
+
+              <div className="grid gap-4 rounded-xl border border-rule bg-paper/60 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("reviewSchedule")}</p>
+                    <p className="mt-1 text-sm font-semibold">{tb("reviewArtist")}: {artistName}</p>
+                  </div>
+                  <button type="button" className="text-link shrink-0 text-sm" disabled={submitting} onClick={() => goToStep(1)}>
+                    {t("edit")}
+                  </button>
+                </div>
+                <ul className="divide-y divide-rule/70 border-t border-rule/70">
+                  {selectedEntries.map(([key, interval]) => {
+                    const label = longDay.format(atNoon(interval.eventDate));
+                    const hours = range(interval.start, interval.end, interval.eventDate);
+                    return (
+                      <li key={key} className="py-2.5 text-sm">
+                        <p className="font-semibold first-letter:uppercase">{label}</p>
+                        <p className="text-muted">
+                          {t("selectedSummary", { range: hours, duration: duration(interval.end - interval.start) })}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="text-xs text-muted">{t("timezone")}</p>
+              </div>
+
+              <div className="grid gap-4 rounded-xl border border-rule bg-paper/60 p-4 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("eventSection")}</p>
+                  <button type="button" className="text-link shrink-0 text-sm" disabled={submitting} onClick={() => goToStep(2)}>
+                    {t("edit")}
+                  </button>
+                </div>
+                <dl className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs text-muted">{tb("eventType")}</dt>
+                    <dd className="font-semibold">{selectedEventType?.label}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">{tb("city")}</dt>
+                    <dd className="font-semibold">{formValues.locationCity}</dd>
+                  </div>
+                  {formValues.locationVenue.trim() && (
+                    <div className="sm:col-span-2">
+                      <dt className="text-xs text-muted">{tb("venue")}</dt>
+                      <dd className="font-semibold">{formValues.locationVenue.trim()}</dd>
+                    </div>
+                  )}
+                  {formValues.message.trim() && (
+                    <div className="sm:col-span-2">
+                      <dt className="text-xs text-muted">{tb("message")}</dt>
+                      <dd className="whitespace-pre-wrap text-ink">{formValues.message.trim()}</dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+
+              <div className="grid gap-3 rounded-xl border border-rule bg-paper/60 p-4 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("contactSection")}</p>
+                  <button type="button" className="text-link shrink-0 text-sm" disabled={submitting} onClick={() => goToStep(2)}>
+                    {t("edit")}
+                  </button>
+                </div>
+                <dl className="grid gap-2 sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs text-muted">{tb("name")}</dt>
+                    <dd className="font-semibold break-words">{formValues.clientName}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">{tb("email")}</dt>
+                    <dd className="font-semibold break-all">{formValues.clientEmail}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">{tb("phone")}</dt>
+                    <dd className="font-semibold break-all">{formValues.clientPhone}</dd>
+                  </div>
+                </dl>
+              </div>
+
+              {turnstileSiteKey && (
+                <div className="cf-turnstile" data-sitekey={turnstileSiteKey} />
+              )}
+              {errorKey && (
+                <p role="alert" className="text-sm font-semibold text-accent">{tb(errorKey as "failed")}</p>
+              )}
+
+              <div className="flex flex-col-reverse gap-3 border-t border-rule pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <button
+                  type="button"
+                  className="month-link w-full text-center sm:w-auto"
+                  disabled={submitting}
+                  onClick={() => goToStep(2)}
+                >
+                  <span aria-hidden="true">←</span> {tb("backToDetails")}
+                </button>
+                <button type="submit" className="primary w-full sm:w-auto" disabled={submitting}>
+                  {submitting ? tb("submitting") : tb("submit")}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {waitlistFallbackSlot && (
+            <form
+              className="panel grid gap-3"
+              onSubmit={(event) => handleWaitlistSubmit(waitlistFallbackSlot, event)}
+            >
+              <div>
+                <h4 className="font-bold tracking-tight">{tw("joinTitle")}</h4>
+                <p className="mt-1 text-xs text-muted">{tw("joinHint")}</p>
+              </div>
+              <fieldset disabled={joiningWaitlist} className="grid gap-3">
+                <label className="field">{tb("name")}
+                  <input name="clientName" required minLength={2} maxLength={120} autoComplete="name"
+                    defaultValue={formValues.clientName} />
+                </label>
+                <label className="field">{tb("email")}
+                  <input type="email" name="clientEmail" required maxLength={254} autoComplete="email"
+                    defaultValue={formValues.clientEmail} />
+                </label>
+                <label className="field">{tb("phone")}
+                  <input type="tel" name="clientPhone" required minLength={7} maxLength={32} autoComplete="tel"
+                    defaultValue={formValues.clientPhone} />
+                </label>
+                {waitlistErrorKey && (
+                  <p role="alert" className="text-sm font-semibold text-accent">
+                    {waitlistErrorKey === "botCheckFailed" || waitlistErrorKey === "failed"
+                      ? tb(waitlistErrorKey as "failed")
+                      : tw(waitlistErrorKey as "alreadyOnList")}
+                  </p>
+                )}
+                <button type="submit" className="primary w-full" disabled={joiningWaitlist}>
+                  {joiningWaitlist ? tw("joining") : tw("joinButton")}
+                </button>
+              </fieldset>
+            </form>
           )}
         </div>
-      </div>
+      )}
     </section>
   );
 }
