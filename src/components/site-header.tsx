@@ -41,8 +41,11 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
     return getPathname({ locale: option, href: path });
   };
 
+  const isHome = path === "/";
+  const isPortal = path === "/login" || path.startsWith("/dashboard");
+
   const navLinkClass = (active: boolean) =>
-    `inline-flex min-h-11 items-center justify-center rounded-full px-3.5 text-sm font-bold transition-colors md:min-h-10 md:rounded-none md:border-0 md:bg-transparent md:px-1 ${
+    `inline-flex min-h-11 flex-auto items-center justify-center rounded-full px-2.5 text-[13px] font-bold whitespace-nowrap transition-colors sm:px-3.5 sm:text-sm md:min-h-10 md:flex-initial md:rounded-none md:border-0 md:bg-transparent md:px-1 ${
       active
         ? "border border-ink bg-control text-ink md:underline md:decoration-accent md:decoration-2 md:underline-offset-6"
         : "border border-rule bg-surface text-muted hover:border-ink hover:text-ink md:hover:text-ink"
@@ -86,21 +89,39 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
 
       <nav
         aria-label={t("brand")}
-        className="order-3 flex w-full items-center gap-2 border-t border-rule pt-3 md:order-2 md:ml-auto md:w-auto md:gap-5 md:border-t-0 md:pt-0"
+        className={`${
+          isHome ? "hidden md:flex" : "flex w-full items-center gap-1.5 border-t border-rule pt-3"
+        } order-3 md:order-2 md:ml-auto md:w-auto md:items-center md:gap-5 md:border-t-0 md:pt-0`}
       >
         <Link
           href="/artists"
           aria-current={path === "/artists" || path === "/artists/[slug]" ? "page" : undefined}
-          className={`flex-1 md:flex-initial ${navLinkClass(path === "/artists" || path === "/artists/[slug]")}`}
+          className={navLinkClass(path === "/artists" || path === "/artists/[slug]")}
         >
           {t("browse")}
         </Link>
         <Link
           href="/my-bookings"
           aria-current={path === "/my-bookings" ? "page" : undefined}
-          className={`flex-1 md:flex-initial ${navLinkClass(path === "/my-bookings")}`}
+          className={navLinkClass(path === "/my-bookings")}
         >
           {t("myBookings")}
+        </Link>
+        <Link
+          href={signedIn ? "/dashboard" : "/login"}
+          aria-current={isPortal ? "page" : undefined}
+          className={`inline-flex min-h-11 flex-auto items-center justify-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold whitespace-nowrap transition-colors sm:px-3.5 sm:text-sm md:min-h-10 md:flex-initial md:px-3.5 md:py-1.5 ${
+            isPortal
+              ? "border border-ink bg-control text-ink"
+              : "border border-rule bg-surface text-ink hover:border-ink"
+          }`}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="hidden size-4 shrink-0 text-accent sm:inline-block" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M5 20a7 7 0 0 1 14 0" />
+          </svg>
+          <span className="md:hidden">{t(signedIn ? "dashboardShort" : "accessShort")}</span>
+          <span className="hidden md:inline">{t(signedIn ? "dashboard" : "access")}</span>
         </Link>
       </nav>
     </header>

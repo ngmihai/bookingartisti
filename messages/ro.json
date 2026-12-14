@@ -6,9 +6,14 @@
     "heading": "Pregătim <line>scena<accent>.</accent></line>",
     "description": "Descoperă artiști, verifică datele libere și alege un interval pentru evenimentul tău.",
     "copyright": "© {year} BookingArtisti.com",
-    "country": "România",
     "dashboard": "Panou de control",
+    "dashboardShort": "Panou",
     "access": "Acces artiști",
+    "accessShort": "Cont artist",
+    "artistPrompt": "Ești artist?",
+    "artistCta": "Intră în cont",
+    "artistDashboardPrompt": "Cont de artist:",
+    "artistDashboardCta": "Deschide panoul",
     "browse": "Artiști",
     "myBookings": "Rezervările mele",
     "errorTitle": "Pagina nu a putut fi încărcată",
@@ -27,7 +32,6 @@
     "label": "Temă",
     "light": "Deschisă",
     "dark": "Închisă",
-    "system": "Sistem",
     "error": "Tema nu a putut fi salvată."
   },
   "Mail": {

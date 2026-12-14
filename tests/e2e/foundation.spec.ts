@@ -5,25 +5,29 @@ test("Romanian is the default even for an English browser; locale links work bot
   const root = page.locator("html");
   await expect(root).toHaveAttribute("lang", "ro");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Pregătim\s*scena/);
+  await expect(page.getByText("România", { exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "English" }).click();
   await expect(page).toHaveURL(/\/en$/);
   await expect(root).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Setting\s*the stage/);
+  await expect(page.getByText("Romania", { exact: true })).toHaveCount(0);
   expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.getByRole("link", { name: "Română" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(root).toHaveAttribute("lang", "ro");
 });
 
-test("system tracks OS changes and manual themes survive reload and language changes", async ({ page }) => {
+test("OS theme default tracks system preference and Light/Dark toggles persist across reload and language", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/en");
   const root = page.locator("html");
   const choice = (name: string) => page.getByRole("button", { name, exact: true });
-  await expect(choice("System")).toHaveAttribute("aria-pressed", "true");
+  await expect(choice("System")).toHaveCount(0);
+  await expect(choice("Dark")).toHaveAttribute("aria-pressed", "true");
   await expect(root).toHaveClass(/dark/);
   const dark = await page.locator("body").evaluate((body) => getComputedStyle(body).backgroundColor);
   await page.emulateMedia({ colorScheme: "light" });
+  await expect(choice("Light")).toHaveAttribute("aria-pressed", "true");
   await expect(root).toHaveClass(/light/);
   await expect(page.locator("body")).not.toHaveCSS("background-color", dark);
   await choice("Dark").click();
@@ -35,8 +39,23 @@ test("system tracks OS changes and manual themes survive reload and language cha
   await page.getByRole("link", { name: "Română" }).click();
   await expect(root).toHaveAttribute("lang", "ro");
   await expect(root).toHaveClass(/light/);
-  await page.getByRole("button", { name: "Sistem" }).click();
+  await expect(choice("Deschisă")).toHaveAttribute("aria-pressed", "true");
+  await expect(choice("Sistem")).toHaveCount(0);
+  await choice("Închisă").click();
   await expect(root).toHaveClass(/dark/);
+});
+
+test("mobile Home shows artist sign-in above the fold without duplicate navigation CTAs", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/");
+  expect(await page.locator("html").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.locator("a:visible", { hasText: /^Artiști(\s*→)?$/ }).count()).toBe(1);
+  expect(await page.locator("a:visible", { hasText: /^Rezervările mele$/ }).count()).toBe(1);
+  const artistCta = page.getByRole("link", { name: /Ești artist\? Intră în cont/ });
+  await expect(artistCta).toBeVisible();
+  const box = await artistCta.boundingBox();
+  expect(box).toBeTruthy();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(667);
 });
 
 for (const preference of ["system", "light", "dark", "storage denied"] as const) {

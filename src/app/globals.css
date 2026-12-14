@@ -122,9 +122,9 @@ body {
   .hero {
     grid-template-columns: 100%;
     justify-items: center;
-    gap: 3.8rem;
+    gap: 2.75rem;
     text-align: center;
-    padding-block: 2.5rem 4rem;
+    padding-block: 1.5rem 3.5rem;
   }
   .hero h1 { font-size: min(16vw, 6rem); margin-inline-start: 0; }
   .hero p { justify-content: center; }

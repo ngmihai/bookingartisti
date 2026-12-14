@@ -38,16 +38,16 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
             <span className="status-dot ml-1 size-2 rounded-full bg-accent" />
             {t("status")}
           </p>
-          <h1 className="mt-6 font-bold sm:mt-8">
+          <h1 className="mt-4 font-bold sm:mt-8">
             {t.rich("heading", {
               line: (text) => <span className="block">{text}</span>,
               accent: (text) => <span className="text-accent">{text}</span>,
             })}
           </h1>
-          <p className="description mt-6 max-w-[22em] leading-relaxed text-pretty text-muted sm:mt-8">
+          <p className="description mt-4 max-w-[22em] leading-relaxed text-pretty text-muted sm:mt-8">
             {t("description")}
           </p>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-4 lg:justify-start">
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3 sm:mt-8 sm:gap-4 lg:justify-start">
             <a className="primary inline-flex items-center gap-2"
               href={getPathname({ locale, href: "/artists" })}>
               {t("browse")} <span aria-hidden="true">→</span>
@@ -55,6 +55,19 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
             <a className="month-link inline-flex min-h-11 items-center"
               href={getPathname({ locale, href: "/my-bookings" })}>
               {t("myBookings")}
+            </a>
+          </div>
+          <div className="mt-4 flex justify-center lg:justify-start">
+            <a
+              href={getPathname({ locale, href: actor ? "/dashboard" : "/login" })}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-rule bg-surface px-4 py-2 text-sm transition-colors hover:border-ink"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 shrink-0 text-accent" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M5 20a7 7 0 0 1 14 0" />
+              </svg>
+              <span className="text-muted">{t(actor ? "artistDashboardPrompt" : "artistPrompt")}</span>
+              <span className="font-bold text-ink">{t(actor ? "artistDashboardCta" : "artistCta")} <span aria-hidden="true">→</span></span>
             </a>
           </div>
         </div>
@@ -65,14 +78,6 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
         <a className="inline-flex min-h-11 items-center font-bold text-ink hover:underline" href={getPathname({ locale, href: actor ? "/dashboard" : "/login" })}>
           {t(actor ? "dashboard" : "access")} <span aria-hidden="true">↗</span>
         </a>
-        <span className="hidden items-center gap-2 sm:flex">
-          <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-            <circle cx="12" cy="12" r="10" />
-            <ellipse cx="12" cy="12" rx="4.5" ry="10" />
-            <path d="M2 12h20" />
-          </svg>
-          {t("country")}
-        </span>
       </footer>
     </div>
   );

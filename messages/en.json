@@ -6,9 +6,14 @@
     "heading": "Setting <line>the stage<accent>.</accent></line>",
     "description": "Discover artists, check their free dates and choose an interval for your event.",
     "copyright": "© {year} BookingArtisti.com",
-    "country": "Romania",
     "dashboard": "Dashboard",
+    "dashboardShort": "Dashboard",
     "access": "Artist sign-in",
+    "accessShort": "Artist login",
+    "artistPrompt": "Are you an artist?",
+    "artistCta": "Artist sign-in",
+    "artistDashboardPrompt": "Artist account:",
+    "artistDashboardCta": "Open dashboard",
     "browse": "Artists",
     "myBookings": "My bookings",
     "errorTitle": "This page could not be loaded",
@@ -27,7 +32,6 @@
     "label": "Theme",
     "light": "Light",
     "dark": "Dark",
-    "system": "System",
     "error": "Could not save the theme."
   },
   "Mail": {
