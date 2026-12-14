@@ -4,6 +4,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { joinWaitlistAction, submitInquiryAction } from "@/app/booking-actions";
+import { noPasswordManager } from "@/form-attrs";
 import { Link, useRouter } from "@/i18n/navigation";
 import { isNextLocalDay, slotChoices } from "@/server/booking/choices";
 import type { DateStatus, Interval } from "@/server/booking/intervals";
@@ -801,10 +802,10 @@ export function AvailabilityCalendar({
                             </div>
                             <fieldset disabled={joiningWaitlist} className="grid gap-3">
                               <label className="field">{tb("name")}
-                                <input name="clientName" required minLength={2} maxLength={120} autoComplete="name" />
+                                <input name="clientName" required minLength={2} maxLength={120} autoComplete="name" {...noPasswordManager} />
                               </label>
                               <label className="field">{tb("email")}
-                                <input type="email" name="clientEmail" required maxLength={254} autoComplete="email" />
+                                <input type="email" name="clientEmail" required maxLength={254} autoComplete="email" {...noPasswordManager} />
                               </label>
                               <PhoneInput
                                 name="clientPhone"
@@ -997,6 +998,7 @@ export function AvailabilityCalendar({
                   minLength={2}
                   maxLength={120}
                   autoComplete="name"
+                  {...noPasswordManager}
                   value={formValues.clientName}
                   onChange={(event) => setFormValues((prev) => ({ ...prev, clientName: event.target.value }))}
                 />
@@ -1009,6 +1011,7 @@ export function AvailabilityCalendar({
                     required
                     maxLength={254}
                     autoComplete="email"
+                    {...noPasswordManager}
                     value={formValues.clientEmail}
                     onChange={(event) => setFormValues((prev) => ({ ...prev, clientEmail: event.target.value }))}
                   />
@@ -1220,11 +1223,11 @@ export function AvailabilityCalendar({
               <fieldset disabled={joiningWaitlist} className="grid gap-3">
                 <label className="field">{tb("name")}
                   <input name="clientName" required minLength={2} maxLength={120} autoComplete="name"
-                    defaultValue={formValues.clientName} />
+                    {...noPasswordManager} defaultValue={formValues.clientName} />
                 </label>
                 <label className="field">{tb("email")}
                   <input type="email" name="clientEmail" required maxLength={254} autoComplete="email"
-                    defaultValue={formValues.clientEmail} />
+                    {...noPasswordManager} defaultValue={formValues.clientEmail} />
                 </label>
                 <PhoneInput
                   name="clientPhone"

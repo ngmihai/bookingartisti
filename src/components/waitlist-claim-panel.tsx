@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState, useTransition } from "react";
 import { claimWaitlistOfferAction, inspectWaitlistClaimAction } from "@/app/booking-actions";
+import { noPasswordManager } from "@/form-attrs";
 import { Link, useRouter } from "@/i18n/navigation";
 import { formatBucharestDateTime, formatSlotSummary } from "@/server/booking/whatsapp";
 import type { EventTypeOption } from "./availability-calendar";
@@ -129,18 +130,15 @@ export function WaitlistClaimPanel({ eventTypes }: { eventTypes: readonly EventT
             </label>
             <label className="field">
               {tb("city")}
-              <input name="locationCity" required minLength={2} maxLength={120} autoComplete="off"
-                data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" />
+              <input name="locationCity" required minLength={2} maxLength={120} autoComplete="off" {...noPasswordManager} />
             </label>
             <label className="field">
               {tb("venue")}
-              <input name="locationVenue" maxLength={200} autoComplete="off"
-                data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" />
+              <input name="locationVenue" maxLength={200} autoComplete="off" {...noPasswordManager} />
             </label>
             <label className="field">
               {tb("message")}
-              <textarea name="message" rows={2} maxLength={2000}
-                data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" />
+              <textarea name="message" rows={2} maxLength={2000} {...noPasswordManager} />
             </label>
             {errorKey && (
               <p role="alert" className="text-sm font-semibold text-accent">

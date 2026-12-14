@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { confirmLink, requestLink } from "@/app/account-actions";
+import { noPasswordManager } from "@/form-attrs";
 import { getPathname } from "@/i18n/navigation";
 
 export function AccessForm({ verify = false }: { verify?: boolean }) {
@@ -28,7 +29,7 @@ export function AccessForm({ verify = false }: { verify?: boolean }) {
       {!verify && (
         <label className="field">
           {t("email")}
-          <input name="email" type="email" autoComplete="email" required maxLength={254} />
+          <input name="email" type="email" autoComplete="email" required maxLength={254} {...noPasswordManager} />
         </label>
       )}
       <button className="primary" disabled={pending}>{t(pending ? "working" : verify ? "continue" : "emailLink")}</button>

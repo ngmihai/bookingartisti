@@ -422,6 +422,7 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   align-self: start;
   font-size: .875rem;
   font-weight: 650;
+  line-height: 1.4;
 }
 
 .field > :is(input:not([type="hidden"]), textarea, select, .phone-group) {
@@ -542,6 +543,14 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
+}
+
+div[data-lastpass-icon-root],
+div[data-lastpass-infield],
+[data-lastpass-root],
+com-1password-button,
+dashlane-button {
+  display: none !important;
 }
 
 .timeline-track {

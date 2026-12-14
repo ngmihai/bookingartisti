@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { inviteArtist, resendInvite } from "@/app/account-actions";
 import { inviteSchema } from "@/artist-schema";
+import { noPasswordManager } from "@/form-attrs";
 
 export function InviteForm() {
   const t = useTranslations("Portal");
@@ -26,10 +27,10 @@ export function InviteForm() {
     }}>
       <h2>{t("invite")}</h2>
       <p className="text-sm text-muted">{t("inviteHint")}</p>
-      <label className="field">{t("name")}<input name="displayName" required maxLength={100} /></label>
-      <label className="field">{t("email")}<input name="email" type="email" required maxLength={254} /></label>
+      <label className="field">{t("name")}<input name="displayName" required maxLength={100} {...noPasswordManager} /></label>
+      <label className="field">{t("email")}<input name="email" type="email" required maxLength={254} {...noPasswordManager} /></label>
       <label className="field">{t("slug")}
-        <input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={80} aria-describedby="slug-hint" />
+        <input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={80} aria-describedby="slug-hint" {...noPasswordManager} />
       </label>
       <p id="slug-hint" className="-mt-3 text-xs text-muted">{t("slugHint")}</p>
       <label className="field">{t("mailLanguage")}

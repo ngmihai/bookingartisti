@@ -8,6 +8,7 @@ import { linkKinds, maxPhotoBytes, minGigMinuteOptions, photoTypes, profileSchem
 import { artistInitials } from "@/artist-initials";
 import { photoLoader } from "@/components/artist-photo";
 import { PhoneInput } from "@/components/phone-input";
+import { noPasswordManager } from "@/form-attrs";
 import { Link } from "@/i18n/navigation";
 import type { ArtistProfile } from "@/server/profiles";
 
@@ -89,7 +90,7 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
           </label>
           <p id="photo-hint" className="-mt-3 text-sm text-muted">{t("photoHint")}</p>
           <label className="field">{t("altText")}
-            <input name="altText" required={Boolean(photoUrl)} maxLength={250} defaultValue={profile.altText ?? ""} />
+            <input name="altText" required={Boolean(photoUrl)} maxLength={250} defaultValue={profile.altText ?? ""} {...noPasswordManager} />
           </label>
           <div className="grid gap-3 border-t border-rule pt-5">
             <h3 className="font-bold">{t(isPublic ? "published" : "draft")}</h3>
@@ -126,11 +127,10 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
             <h2>{t("details")}</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="field">{t("name")}
-                <input name="displayName" defaultValue={profile.displayName} maxLength={100} required />
+                <input name="displayName" defaultValue={profile.displayName} maxLength={100} required {...noPasswordManager} />
               </label>
               <label className="field">{t("city")}
-                <input name="baseCity" defaultValue={profile.baseCity ?? ""} maxLength={120} autoComplete="off"
-                  data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" />
+                <input name="baseCity" defaultValue={profile.baseCity ?? ""} maxLength={120} autoComplete="off" {...noPasswordManager} />
               </label>
             </div>
             <PhoneInput
@@ -143,10 +143,10 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
             />
             <p id="whatsapp-hint" className="-mt-3 text-sm text-muted">{t("whatsappHint")}</p>
             <label className="field">{t("bioRo")}
-              <textarea lang="ro" name="bioRo" rows={4} defaultValue={profile.bioRo} maxLength={5000} />
+              <textarea lang="ro" name="bioRo" rows={4} defaultValue={profile.bioRo} maxLength={5000} {...noPasswordManager} />
             </label>
             <label className="field">{t("bioEn")}
-              <textarea lang="en" name="bioEn" rows={4} defaultValue={profile.bioEn} maxLength={5000} />
+              <textarea lang="en" name="bioEn" rows={4} defaultValue={profile.bioEn} maxLength={5000} {...noPasswordManager} />
             </label>
           </section>
           <fieldset>
@@ -204,7 +204,7 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               {linkKinds.map((kind) => (
                 <label key={kind} className="field">{t(kind)}
-                  <input type="url" name={kind} maxLength={2048}
+                  <input type="url" name={kind} maxLength={2048} {...noPasswordManager}
                     defaultValue={profile.links.find((link) => link.kind === kind)?.url ?? ""} />
                 </label>
               ))}

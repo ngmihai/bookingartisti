@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { overrideWaitlistAction } from "@/app/booking-actions";
+import { noPasswordManager } from "@/form-attrs";
 
 export function WaitlistOverrideButton({ entryId }: { entryId: string }) {
   const t = useTranslations("Waitlist");
@@ -59,6 +60,7 @@ export function WaitlistOverrideButton({ entryId }: { entryId: string }) {
           required
           minLength={3}
           maxLength={500}
+          {...noPasswordManager}
         />
       </label>
       <div className="flex flex-wrap gap-2">

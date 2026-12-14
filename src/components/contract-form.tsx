@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { signContractAction } from "@/app/booking-actions";
 import type { ContractFieldSpec } from "@/booking-schema";
+import { noPasswordManager } from "@/form-attrs";
 import { formatBucharestDateTime, formatSlotSummary } from "@/server/booking/whatsapp";
 
 type ContractProps = {
@@ -159,6 +160,7 @@ export function ContractForm(props: ContractProps) {
                     maxLength={spec.maxLength}
                     defaultValue={props.prefill[spec.key] ?? ""}
                     rows={3}
+                    {...noPasswordManager}
                   />
                 ) : (
                   <input
@@ -168,6 +170,7 @@ export function ContractForm(props: ContractProps) {
                     maxLength={spec.maxLength}
                     pattern={spec.pattern}
                     defaultValue={props.prefill[spec.key] ?? ""}
+                    {...noPasswordManager}
                   />
                 )}
               </label>

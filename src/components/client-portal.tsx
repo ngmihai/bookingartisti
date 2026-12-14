@@ -8,6 +8,7 @@ import {
   requestClientPortalAction,
   withdrawWaitlistFromPortalAction,
 } from "@/app/booking-actions";
+import { noPasswordManager } from "@/form-attrs";
 import { Link } from "@/i18n/navigation";
 import { formatBucharestDateTime, formatSlotSummary } from "@/server/booking/whatsapp";
 import { clearRecentShares, readRecentShares, type RecentShareItem } from "./recent-shares";
@@ -291,7 +292,7 @@ export function ClientPortal() {
           <form className="grid gap-4" onSubmit={handleLookup}>
             <label className="field">
               {t("email")}
-              <input type="email" name="email" required autoComplete="email" maxLength={254} />
+              <input type="email" name="email" required autoComplete="email" maxLength={254} {...noPasswordManager} />
             </label>
             {emailStatus === "sent" && (
               <p role="status" className="text-sm font-semibold">{t("checkInbox")}</p>

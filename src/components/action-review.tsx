@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState, useTransition } from "react";
 import { executeActionTokenAction, inspectActionTokenAction } from "@/app/booking-actions";
+import { noPasswordManager } from "@/form-attrs";
 import { formatBucharestDateTime, formatSlotSummary } from "@/server/booking/whatsapp";
 
 type ReviewData = NonNullable<Awaited<ReturnType<typeof inspectActionTokenAction>>>;
@@ -121,7 +122,7 @@ export function ActionReview() {
         <div className="grid gap-4 border-t border-rule pt-4">
           {!isConfirm && (
             <label className="field">{t("declineReason")}
-              <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} />
+              <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} {...noPasswordManager} />
             </label>
           )}
           {errorCode && <p role="alert" className="text-sm font-semibold text-accent">{t(errorCode as "errorFailed")}</p>}

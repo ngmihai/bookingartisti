@@ -11,6 +11,7 @@ import {
   rotateShareTokenAction,
 } from "@/app/booking-actions";
 import { useRouter } from "@/i18n/navigation";
+import { noPasswordManager } from "@/form-attrs";
 import { formatBucharestDateTime } from "@/server/booking/whatsapp";
 
 export function BookingManage({
@@ -77,10 +78,10 @@ export function BookingManage({
           <h2>{t("confirmSection")}</h2>
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="field">{t("feeOptional")}
-              <input type="number" min="0" step="0.01" value={feeMajor} onChange={(e) => setFeeMajor(e.target.value)} />
+              <input type="number" min="0" step="0.01" value={feeMajor} onChange={(e) => setFeeMajor(e.target.value)} {...noPasswordManager} />
             </label>
             <label className="field">{t("avansOptional")}
-              <input type="number" min="0" step="0.01" value={avansMajor} onChange={(e) => setAvansMajor(e.target.value)} />
+              <input type="number" min="0" step="0.01" value={avansMajor} onChange={(e) => setAvansMajor(e.target.value)} {...noPasswordManager} />
             </label>
             <label className="field">{t("currency")}
               <select value={currency} onChange={(e) => setCurrency(e.target.value === "EUR" ? "EUR" : "RON")}>
@@ -119,7 +120,7 @@ export function BookingManage({
 
           <div className="grid gap-3 border-t border-rule pt-4">
             <label className="field">{t("declineReason")}
-              <input value={declineReason} onChange={(e) => setDeclineReason(e.target.value)} maxLength={500} />
+              <input value={declineReason} onChange={(e) => setDeclineReason(e.target.value)} maxLength={500} {...noPasswordManager} />
             </label>
             <button
               type="button"
@@ -149,7 +150,7 @@ export function BookingManage({
           <h2>{t("markAvansPaid")}</h2>
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="field">{t("avansOptional")}
-              <input type="number" min="0" step="0.01" value={avansMajor} onChange={(e) => setAvansMajor(e.target.value)} />
+              <input type="number" min="0" step="0.01" value={avansMajor} onChange={(e) => setAvansMajor(e.target.value)} {...noPasswordManager} />
             </label>
             <label className="field">{t("currency")}
               <select value={currency} onChange={(e) => setCurrency(e.target.value === "EUR" ? "EUR" : "RON")}>
@@ -158,7 +159,7 @@ export function BookingManage({
               </select>
             </label>
             <label className="field">{t("paymentRef")}
-              <input value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} maxLength={120} />
+              <input value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)} maxLength={120} {...noPasswordManager} />
             </label>
           </div>
           <button
@@ -192,10 +193,10 @@ export function BookingManage({
           <h2>{t("extendHold")}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="field">{t("extraHours")}
-              <input type="number" min="1" max="168" value={extraHours} onChange={(e) => setExtraHours(e.target.value)} />
+              <input type="number" min="1" max="168" value={extraHours} onChange={(e) => setExtraHours(e.target.value)} {...noPasswordManager} />
             </label>
             <label className="field">{t("extendReason")}
-              <input value={extendReason} onChange={(e) => setExtendReason(e.target.value)} maxLength={500} />
+              <input value={extendReason} onChange={(e) => setExtendReason(e.target.value)} maxLength={500} {...noPasswordManager} />
             </label>
           </div>
           <button
@@ -262,7 +263,7 @@ export function BookingManage({
         <section className="panel grid gap-3">
           <h2>{t("cancelBooking")}</h2>
           <label className="field">{t("cancelReason")}
-            <input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} maxLength={500} />
+            <input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} maxLength={500} {...noPasswordManager} />
           </label>
           <button
             type="button"

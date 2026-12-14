@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useId, useMemo, useState } from "react";
+import { noPasswordManager } from "@/form-attrs";
 import {
   DEFAULT_PHONE_COUNTRY,
   getPhoneCountry,
@@ -134,6 +135,7 @@ export function PhoneInput({
           maxLength={32}
           placeholder={selectedCountry.example}
           aria-describedby={ariaDescribedBy}
+          {...noPasswordManager}
           value={national}
           onChange={(event) => handleNumberChange(event.target.value)}
         />
