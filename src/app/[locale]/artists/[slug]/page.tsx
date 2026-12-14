@@ -60,31 +60,37 @@ export default async function ArtistPage({ params, searchParams }: PageProps<"/[
 
   return (
     <>
-      <Link className="text-link inline-flex min-h-11 items-center gap-1.5 text-muted hover:text-ink" href="/artists">
+      <Link className="text-link hidden min-h-11 items-center gap-1.5 text-muted hover:text-ink md:inline-flex" href="/artists">
         <span aria-hidden="true">←</span> {t("title")}
       </Link>
-      <header className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-7">
+      <header className="mt-2 flex flex-row items-center gap-4 sm:mt-6 sm:gap-7">
         <ArtistAvatar photoId={artist.photoId} alt={artist.altText} displayName={artist.displayName}
-          size={128} className="size-24 shrink-0 rounded-2xl object-cover sm:size-32"
-          monogramClassName="monogram size-24 text-4xl sm:size-32 sm:text-5xl" />
+          size={112} className="size-16 shrink-0 rounded-2xl object-cover sm:size-28"
+          monogramClassName="monogram size-16 sm:size-28" />
         <div className="min-w-0">
-          <h1 className="public-title">{artist.displayName}<span className="text-accent">.</span></h1>
-          {artist.tagline && <p className="mt-3 text-lg font-medium text-pretty">{artist.tagline}</p>}
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h1 className="text-3xl font-bold leading-[0.98] tracking-[-0.045em] break-words sm:text-5xl lg:text-6xl">
+            {artist.displayName}<span className="text-accent">.</span>
+          </h1>
+          {artist.tagline && <p className="mt-1.5 text-sm font-medium text-pretty sm:mt-3 sm:text-lg">{artist.tagline}</p>}
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm sm:mt-3 sm:gap-x-4 sm:text-base">
             {artist.baseCity && <span className="text-muted">{t("based", { city: artist.baseCity })}</span>}
             {artist.genres.length > 0 && (
-              <ul className="flex flex-wrap gap-2" aria-label={links("genres")}>
-                {artist.genres.map((genre) => <li key={genre.key} className="genre">{genre.label}</li>)}
+              <ul className="flex flex-wrap gap-1.5 sm:gap-2" aria-label={links("genres")}>
+                {artist.genres.map((genre) => (
+                  <li key={genre.key} className="genre min-h-8 px-2.5 py-1 text-xs sm:min-h-10 sm:px-3.5 sm:py-1.5 sm:text-sm">
+                    {genre.label}
+                  </li>
+                ))}
               </ul>
             )}
           </div>
         </div>
       </header>
       {(artist.bio || artist.links.length > 0) && (
-        <div className="mt-8 max-w-2xl">
-          {artist.bio && <p className="text-lg leading-relaxed text-pretty">{artist.bio}</p>}
+        <div className="mt-4 max-w-2xl sm:mt-7">
+          {artist.bio && <p className="text-base leading-relaxed text-pretty sm:text-lg">{artist.bio}</p>}
           {artist.links.length > 0 && (
-            <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2">
+            <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 sm:mt-4">
               {artist.links.map((link) => (
                 <li key={link.id}>
                   <a className="text-link" href={link.url} target="_blank" rel="noopener noreferrer">
@@ -96,7 +102,7 @@ export default async function ArtistPage({ params, searchParams }: PageProps<"/[
           )}
         </div>
       )}
-      <div className="mt-12 border-t border-rule pt-10 sm:mt-14">
+      <div className="mt-6 border-t border-rule pt-6 sm:mt-10 sm:pt-8">
         <AvailabilityCalendar
           slug={slug}
           artistName={artist.displayName}

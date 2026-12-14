@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { expect, test } from "vitest";
+import { artistInitials } from "../../src/artist-initials";
 import { inviteSchema, profileSchema } from "../../src/artist-schema";
 import { preparePhoto } from "../../src/server/photo";
 
@@ -22,6 +23,15 @@ test("a private draft needs only a nonblank name, while links must be web URLs",
   expect(profileSchema.safeParse({ displayName: " " }).success).toBe(false);
   expect(profileSchema.safeParse({ ...draft, website: "mailto:artist@example.invalid" }).success).toBe(false);
   expect(profileSchema.safeParse({ ...draft, website: "https://example.invalid/" }).success).toBe(true);
+});
+
+test("artist initials build adaptive 2-to-4 character acronyms for fallback avatars", () => {
+  expect(artistInitials("Orbita")).toBe("OR");
+  expect(artistInitials("Ecou Demo")).toBe("ED");
+  expect(artistInitials("Trupa Ecou Demo")).toBe("TED");
+  expect(artistInitials("Orchestra Simfonică Stat Cluj Napoca")).toBe("OSSC");
+  expect(artistInitials("Ștefan cel Mare")).toBe("ȘCM");
+  expect(artistInitials("   ")).toBe("?");
 });
 
 test("an avatar is auto-oriented, squared, re-encoded as WebP and stripped of EXIF", async () => {

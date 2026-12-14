@@ -95,14 +95,14 @@ Open **two separate browser windows** so your visitor session and your artist/ad
 
 ## 3. Step-by-Step Manual Test Scenarios
 
-### Scenario 1 — Languages (RO/EN), Themes (Light/Dark/System) & Mobile Layout
+### Scenario 1 — Languages (RO/EN), Themes (Light/Dark) & Mobile Layout
 1. In **Window A**, open `http://localhost:3000`.
-2. Click the **Sun / Moon / Monitor** theme buttons in the top-right corner, then press `Cmd+R` (or `Ctrl+R`) to reload:
-   - **Expected:** Theme persists across reloads with zero white/dark flash on load.
+2. Click the **Sun / Moon** theme toggle in the top-right corner, then press `Cmd+R` (or `Ctrl+R`) to reload:
+   - **Expected:** The app starts matching your OS preference automatically (`prefers-color-scheme`) and remembers any manual Light/Dark choice across reloads with zero white/dark flash.
 3. Click **EN** in the header:
    - **Expected:** URL changes to `/en` and copy switches to English. Click **RO** to return to Romanian (`/`).
 4. Open browser DevTools (`Cmd+Opt+I` / `F12`), toggle Device Toolbar (`Cmd+Shift+M`), and set width to **`375 × 667`** (iPhone SE):
-   - **Expected:** Top row keeps `BookingArtisti` + `RO EN` + Theme switcher on one clean line; second row shows balanced **Artiști** and **Rezervările mele** buttons with zero horizontal scroll.
+   - **Expected:** Top row keeps `BookingArtisti` + `RO EN` + compact 2-button theme switcher on one clean line; the hero keeps **Artiști →**, **Rezervările mele**, and **Ești artist? Intră în cont →** above the fold without duplicate header links or horizontal overflow. On inner pages (`/artisti`), a single-row 3-pill strip (**Artiști**, **Rezervările mele**, **Cont artist**) appears in the header.
 
 ---
 
@@ -115,20 +115,25 @@ Open **two separate browser windows** so your visitor session and your artist/ad
 
 ---
 
-### Scenario 3 — Client Sends a Booking Inquiry + WhatsApp Prefill
+### Scenario 3 — Client Sends a Booking Inquiry (3-Step Flow) + WhatsApp Prefill
 1. In **Window A**, open **Ecou Demo** (`http://localhost:3000/artisti/demo-ecou`).
-2. Click any **green available Saturday** (`Disponibil`).
-3. Choose `De la: 18:00` and `Până la: 22:00`, then click **Adaugă la cerere**.
-   - *(On mobile viewports, click **Continuă către solicitare ↓** to scroll directly to the form.)*
-4. Fill in **Trimite solicitarea**:
-   - **Nume complet:** `Andrei Popescu`
-   - **Adresă de e-mail:** `andrei@example.invalid`
-   - **Telefon:** `+40722333444`
+   - *(Notice the fallback avatar renders **ED** — and 3+ word artist names show up to 4 initials automatically if no photo is uploaded.)*
+2. **Step 1 (`1. Dată și ore`):**
+   - Click any **green available Saturday** (`Disponibil`), or click a dimmed green Saturday in an adjacent month row (e.g. `6 martie` inside February 2027) to watch the calendar switch months and show a brief *"Mutat la ..."* notice.
+   - Use the **quick duration chips** (`1 h`, `2 h`, `3 h`, `4 h`, `Toată fereastra`) or adjust `De la: 18:00` / `Până la: 22:00`, watching the slim day timeline bar update live.
+   - **Single-day shortcut:** click **Continuă cu acest interval →** to jump straight to Step 2.
+   - **Multi-day / mobile bottom sheet check:** click **Adaugă la cerere** instead; on desktop the accented **Cererea ta** bar appears above the calendar, while on mobile (`375×667`) a single sticky bottom bar appears — tap its left side (**Vezi ⌃**) to open the bottom sheet drawer, inspect/remove intervals, or tap **Continuă →**.
+3. **Step 2 (`2. Detalii`):** Fill in **Trimite solicitarea**:
    - **Tip eveniment:** `Nuntă`
    - **Orașul evenimentului:** `Sibiu`
    - **Locație / sală:** `Sala Thalia`
+   - **Nume complet:** `Andrei Popescu`
+   - **Adresă de e-mail:** `andrei@example.invalid`
+   - **Telefon:** `+40722333444`
    - **Mesaj:** `Concert acustic`
-5. Click **Trimite solicitarea**.
+   - Click **Verifică cererea →**.
+4. **Step 3 (`3. Confirmare`):**
+   - Inspect **Detalii eveniment**, **Date de contact**, and **Program ales** (test clicking **Modifică detaliile** to confirm typed values are preserved), then click **Trimite solicitarea**.
    - **Expected on screen:** Redirects to `/rezervare/<token>` with a `BA-XXXXXXXX` reference, status **Așteaptă confirmarea artistului**, a 24-hour hold deadline, and a **Trimite pe WhatsApp** button (`https://wa.me/40700000012?text=...`).
    - **Privacy check:** View the share page — `andrei@example.invalid`, `+40722333444`, and `Sala Thalia` do **not** appear anywhere on the public tracking URL.
    - **Expected in Mailpit (`http://127.0.0.1:8025`):** 3 emails arrive:
@@ -170,18 +175,36 @@ Open **two separate browser windows** so your visitor session and your artist/ad
 
 ---
 
-### Scenario 7 — Artist Notification Settings & Outbound ICS Calendar Feed
-1. Still signed in as Admin in **Window B**, click **Lista artiștilor** (`/dashboard`) → click **Ecou Demo**.
-2. Scroll to **Notificări și listă de așteptare**:
-   - Uncheck **Oferă clienților butonul de WhatsApp după trimiterea solicitării** and click **Salvează profilul** → any new inquiry for Ecou Demo will hide the WhatsApp CTA (re-enable and save afterwards).
-3. Scroll below the form to **Sincronizare calendar (ICS)**:
-   - Click **Generează link calendar**.
+### Scenario 7 — Artist Configurable Page (Booking Rules, Profile, Notifications & ICS Sync)
+
+You can test the artist configuration page either **directly as the artist** (sees only their own profile) or **as an admin** (can switch between artists):
+
+1. **Sign in to the Artist Configuration page (`/dashboard`):**
+   - **As Artist (`demo-ecou@example.invalid`):** Open `/login` in **Window B (Incognito)**, submit `demo-ecou@example.invalid`, open the `/verify#<token>` link in Mailpit (`http://127.0.0.1:8025`), click **Continuă** → lands directly on Ecou Demo's configuration editor.
+   - *(Or **as Admin:** while signed in as `admin@example.invalid`, open **Lista artiștilor** (`/dashboard`) → click **Ecou Demo**.)*
+2. **Test Configurable Minimum Booking Duration (`Durată minimă pe rezervare`):**
+   - Scroll to **Reguli de rezervare și notificări**.
+   - Change **Durată minimă pe rezervare** from `Implicit (1 h)` to **`3 h`** and click **Salvează profilul**.
+   - In **Window A**, reload `http://localhost:3000/artisti/demo-ecou` and click a green Saturday (`16:00 – 23:00`):
+     - **Expected:** The default interval jumps to **`3 h`** (`16:00 – 19:00`), quick duration chips hide `1 h` and `2 h` (showing `3 h`, `4 h`, `Toată fereastra`), `Până la` cannot pick anything shorter than 3 hours, and `Durată minimă: 3 h` is displayed.
+   - Switch **Durată minimă pe rezervare** back to **`Implicit (1 h)`** (or `2 h`) and save so your test artist stays ready.
+3. **Test City Visibility, Notification Toggles & Waitlist Control:**
+   - **Show gig city (`Arată orașul unui eveniment confirmat...`):** Toggle off on `Orbita Demo` and save → reload `/artisti/demo-orbita` and click the `Parțial disponibil` Saturday → the *"Deja ocupat în Brașov..."* line disappears (re-enable afterwards).
+   - **WhatsApp toggle (`Oferă clienților butonul de WhatsApp...`):** Uncheck and save → any new inquiry for that artist hides the WhatsApp CTA on the share page (re-enable afterwards).
+   - **Email alerts (`Primește notificări pe e-mail...`) & Waiting list (`Permite lista de așteptare...`):** Uncheck **Permite lista de așteptare** and save → pending days no longer display the waitlist signup form for that artist.
+4. **Test Profile Picture & Multi-Letter Acronym Fallback:**
+   - Before uploading a photo, notice the adaptive acronym in the left panel (`ED` for `Ecou Demo`; change display name temporarily e.g. to `Trupa Ecou Demo` to see `TED`).
+   - Upload a JPEG/PNG/WebP under 4 MB, fill **Descrierea fotografiei** (required whenever a photo exists), click **Salvează profilul** → inspect on `/artisti/demo-ecou` (server re-encodes to 512×512 WebP with EXIF stripped).
+5. **Test Outbound ICS Calendar Sync (`Sincronizare calendar (ICS)`):**
+   - Scroll below the form to **Sincronizare calendar (ICS)** and click **Generează link calendar**.
    - Copy the `/api/v1/calendar/<token>/feed.ics` URL and open it in a browser tab or run:
      ```sh
      curl -i "PASTE_FEED_URL_HERE"
      ```
    - **Expected:** `200 OK` (`Content-Type: text/calendar; charset=utf-8`) containing `BEGIN:VCALENDAR`, your `BA-XXXXXXXX` event with `STATUS:CONFIRMED` and `LOCATION:Sibiu`, and **zero** client personal data (`Andrei Popescu`, email, phone, and `Sala Thalia` are absent).
    - Click **Revocă linkul** and refresh the feed URL — confirm it immediately returns **`404`**.
+6. **Artist Isolation Security Check:**
+   - While signed in as `demo-ecou@example.invalid`, try opening `demo-orbita`'s dashboard URL (`/dashboard/<orbita-uuid>`) — **Expected:** `404` (an artist can never view or edit another artist's configuration).
 
 ---
 

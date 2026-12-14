@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import sharp from "sharp";
 
-test("visitors can browse published artists, partial gig cities, pending days and cross-month intervals", async ({ page, request }) => {
+test("visitors can browse published artists, partial gig cities, pending days and cross-month intervals", async ({ page, request }, testInfo) => {
   if (!process.env.DATABASE_URL || process.env.ALLOW_DEMO_DATA !== "true") {
     throw new Error("A seeded development database is required.");
   }
@@ -116,8 +116,18 @@ test("visitors can browse published artists, partial gig cities, pending days an
     await page.getByRole("button", { name: "1 h" }).first().click();
     await page.getByRole("button", { name: "Toată fereastra" }).first().click();
     await page.getByRole("button", { name: "Adaugă la cerere" }).first().click();
-    await expect(page.getByRole("heading", { name: "Cererea ta" })).toBeVisible();
     await expect(page.getByRole("status")).toContainText("16:00");
+    if (testInfo.project.name === "mobile") {
+      await expect(page.getByRole("button", { name: /^Continuă/ })).toBeVisible();
+      await page.getByRole("button", { name: /Vezi/ }).click();
+      const sheet = page.getByRole("dialog", { name: "Cererea ta" });
+      await expect(sheet).toBeVisible();
+      await expect(sheet.getByRole("heading", { name: "Cererea ta" })).toBeVisible();
+      await sheet.getByRole("button", { name: "Închide cererea" }).click();
+      await expect(sheet).toHaveCount(0);
+    } else {
+      await expect(page.getByRole("heading", { name: "Cererea ta" })).toBeVisible();
+    }
     const liveMonth = live.event_date.slice(0, 7);
     await page.getByRole("link", { name: "Luna următoare" }).click();
     await expect(page).not.toHaveURL(new RegExp(`month=${liveMonth}$`));

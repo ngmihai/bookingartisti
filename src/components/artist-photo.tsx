@@ -1,6 +1,7 @@
 "use client";
 
 import Image, { type ImageLoaderProps } from "next/image";
+import { artistInitials } from "@/artist-initials";
 
 export function photoLoader({ src, width }: ImageLoaderProps) {
   return `${src}?w=${width <= 128 ? 128 : width <= 256 ? 256 : 512}`;
@@ -28,5 +29,10 @@ export function ArtistAvatar({
       />
     );
   }
-  return <span aria-hidden="true" className={monogramClassName}>{displayName.slice(0, 1)}</span>;
+  const initials = artistInitials(displayName);
+  return (
+    <span aria-hidden="true" className={monogramClassName} data-len={Math.min(4, initials.length)}>
+      <span>{initials}</span>
+    </span>
+  );
 }

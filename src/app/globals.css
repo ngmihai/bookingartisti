@@ -195,13 +195,20 @@ a.genre[aria-current="page"], .genre:has(:checked) {
 .text-link:hover { text-decoration-color: var(--color-accent); }
 
 .monogram {
+  container-type: inline-size;
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  overflow: hidden;
   border-radius: 50%;
   background: var(--color-control);
   font-weight: 700;
+  letter-spacing: -.04em;
+  line-height: 1;
 }
+.monogram > span { font-size: 38cqi; }
+.monogram[data-len="3"] > span { font-size: 30cqi; }
+.monogram[data-len="4"] > span { font-size: 24cqi; }
 
 .month-link {
   cursor: pointer;

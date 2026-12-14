@@ -86,6 +86,7 @@ export function AvailabilityCalendar({
   const [waitlistJoined, setWaitlistJoined] = useState<{ date: string; aheadCount: number } | null>(null);
   const [waitlistErrorKey, setWaitlistErrorKey] = useState<string | null>(null);
   const [monthNotice, setMonthNotice] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [submitting, startSubmit] = useTransition();
   const [joiningWaitlist, startJoinWaitlist] = useTransition();
   const sectionRef = useRef<HTMLElement>(null);
@@ -96,12 +97,14 @@ export function AvailabilityCalendar({
   const time = new Intl.DateTimeFormat(locale, { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: false });
   const monthName = new Intl.DateTimeFormat(locale, { timeZone: zone, month: "long", year: "numeric" });
   const longDay = new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: "long", day: "numeric", month: "long" });
+  const shortDay = new Intl.DateTimeFormat(locale, { timeZone: zone, day: "numeric", month: "short" });
   const atNoon = (date: string) => Temporal.PlainDate.from(date).toPlainDateTime("12:00")
     .toZonedDateTime(zone).epochMilliseconds;
   const heading = monthName.format(atNoon(`${month}-01`));
   const open = [...leadingDays, ...days, ...trailingDays].find((day) => day.date === active);
   const selectedEntries = Object.entries(selected).sort(([, a], [, b]) => a.start - b.start);
   const effectiveStep: 1 | 2 | 3 = stepIndex > 1 && selectedEntries.length === 0 && !waitlistFallbackSlot ? 1 : stepIndex;
+  const sheetVisible = sheetOpen && effectiveStep === 1 && selectedEntries.length > 0;
   const selectedEventType = eventTypes.find((type) => type.id === formValues.eventTypeId) ?? eventTypes[0];
 
   useEffect(() => () => {
@@ -109,6 +112,7 @@ export function AvailabilityCalendar({
   }, []);
 
   function goToStep(next: 1 | 2 | 3) {
+    setSheetOpen(false);
     setStepIndex(next);
     requestAnimationFrame(() => {
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -280,6 +284,39 @@ export function AvailabilityCalendar({
     { num: 3 as const, label: t("step3") },
   ];
 
+  function removeSelectedInterval(key: string) {
+    setSelected((current) => {
+      const next = Object.fromEntries(Object.entries(current).filter(([id]) => id !== key));
+      if (Object.keys(next).length === 0) setSheetOpen(false);
+      return next;
+    });
+  }
+
+  function renderSelectedItem(key: string, interval: SelectedInterval) {
+    const label = longDay.format(atNoon(interval.eventDate));
+    const hours = range(interval.start, interval.end, interval.eventDate);
+    return (
+      <li key={key} className="flex max-w-full items-center justify-between gap-2.5 rounded-xl border border-rule bg-paper/70 px-3 py-2 text-sm">
+        <div className="min-w-0">
+          <p className="font-semibold first-letter:uppercase">{label}</p>
+          <p className="text-xs text-muted">
+            {t("selectedSummary", { range: hours, duration: duration(interval.end - interval.start) })}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="icon-button size-8 shrink-0"
+          aria-label={t("remove", { date: label, range: hours })}
+          title={t("remove", { date: label, range: hours })}
+          onClick={() => removeSelectedInterval(key)}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor"
+            strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </li>
+    );
+  }
+
   function renderDay(day: PublicDay, outside: boolean) {
     const number = Temporal.PlainDate.from(day.date).day;
     const targetMonth = day.date.slice(0, 7);
@@ -371,7 +408,7 @@ export function AvailabilityCalendar({
       {effectiveStep === 1 && (
         <>
           {selectedEntries.length > 0 && (
-            <div className="panel mt-5 border-accent/60 shadow-sm">
+            <div className="panel mt-5 hidden border-accent/60 shadow-sm lg:block">
               <div role="status" aria-label={t("selection")}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
@@ -384,26 +421,7 @@ export function AvailabilityCalendar({
                   </button>
                 </div>
                 <ul className="mt-3 flex flex-wrap gap-2 border-t border-rule pt-3">
-                  {selectedEntries.map(([key, interval]) => {
-                    const label = longDay.format(atNoon(interval.eventDate));
-                    const hours = range(interval.start, interval.end, interval.eventDate);
-                    return (
-                      <li key={key} className="flex max-w-full items-center gap-2.5 rounded-xl border border-rule bg-paper/70 px-3 py-2 text-sm">
-                        <div className="min-w-0">
-                          <p className="font-semibold first-letter:uppercase">{label}</p>
-                          <p className="text-xs text-muted">
-                            {t("selectedSummary", { range: hours, duration: duration(interval.end - interval.start) })}
-                          </p>
-                        </div>
-                        <button type="button" className="icon-button size-8 shrink-0"
-                          aria-label={t("remove", { date: label, range: hours })} title={t("remove", { date: label, range: hours })}
-                          onClick={() => setSelected((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== key)))}>
-                          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor"
-                            strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-                        </button>
-                      </li>
-                    );
-                  })}
+                  {selectedEntries.map(([key, interval]) => renderSelectedItem(key, interval))}
                 </ul>
               </div>
             </div>
@@ -774,17 +792,85 @@ export function AvailabilityCalendar({
           </div>
 
           {selectedEntries.length > 0 && (
-            <div className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-surface/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
-              <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-bold tracking-wide text-muted uppercase">{t("selection")}</p>
-                  <p className="truncate text-sm font-bold">{t("selectionCount", { count: selectedEntries.length })}</p>
+            <>
+              <div className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-surface/95 px-4 py-2.5 shadow-lg backdrop-blur lg:hidden">
+                <div role="status" aria-label={t("selection")} className="mx-auto flex max-w-lg items-center justify-between gap-2.5">
+                  <button
+                    type="button"
+                    aria-expanded={sheetVisible}
+                    onClick={() => setSheetOpen((prev) => !prev)}
+                    className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                  >
+                    <span className="status-dot size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-muted uppercase">
+                        <span>{t("selectionCount", { count: selectedEntries.length })}</span>
+                        <span className="text-ink normal-case">· {t("viewSelection")}</span>
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 20 20"
+                          className={`size-3.5 text-ink transition-transform ${sheetVisible ? "rotate-180" : ""}`}
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M5 12.5 10 7.5l5 5" />
+                        </svg>
+                      </span>
+                      <span className="block truncate text-[13px] font-bold text-ink tabular-nums">
+                        {shortDay.format(atNoon(selectedEntries[0][1].eventDate))} · {clock(selectedEntries[0][1].start, selectedEntries[0][1].eventDate)}–{clock(selectedEntries[0][1].end, selectedEntries[0][1].eventDate)}
+                        {selectedEntries.length > 1 ? ` (${t("moreIntervals", { count: selectedEntries.length - 1 })})` : ""}
+                      </span>
+                    </span>
+                  </button>
+                  <button type="button" className="primary shrink-0 px-4 py-2.5 text-sm" onClick={() => goToStep(2)}>
+                    {t("continueShort")} <span aria-hidden="true">→</span>
+                  </button>
                 </div>
-                <button type="button" className="primary shrink-0" onClick={() => goToStep(2)}>
-                  {t("continueToDetails")} <span aria-hidden="true">→</span>
-                </button>
               </div>
-            </div>
+
+              {sheetVisible && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px] lg:hidden"
+                    aria-hidden="true"
+                    onClick={() => setSheetOpen(false)}
+                  />
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={t("selection")}
+                    className="fixed inset-x-0 bottom-0 z-50 max-h-[75svh] overflow-y-auto rounded-t-3xl border-t border-rule bg-surface p-5 shadow-2xl lg:hidden"
+                  >
+                    <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-rule" aria-hidden="true" />
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <span className="status-dot size-2 rounded-full bg-accent" aria-hidden="true" />
+                        <h3 className="text-lg font-bold tracking-tight">{t("selection")}</h3>
+                        <span className="count-badge">{t("selectionCount", { count: selectedEntries.length })}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="icon-button size-9 shrink-0"
+                        aria-label={t("closeSelection")}
+                        onClick={() => setSheetOpen(false)}
+                      >
+                        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor"
+                          strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                      </button>
+                    </div>
+                    <ul className="mt-4 grid gap-2.5 border-t border-rule pt-4">
+                      {selectedEntries.map(([key, interval]) => renderSelectedItem(key, interval))}
+                    </ul>
+                    <button type="button" className="primary mt-5 w-full" onClick={() => goToStep(2)}>
+                      {t("continueToDetails")} <span aria-hidden="true">→</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </>
           )}
         </>
       )}

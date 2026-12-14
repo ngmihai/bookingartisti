@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toggleArtistVisibility, updateProfile } from "@/app/account-actions";
 import { linkKinds, maxPhotoBytes, minGigMinuteOptions, photoTypes, profileSchema } from "@/artist-schema";
+import { artistInitials } from "@/artist-initials";
 import { photoLoader } from "@/components/artist-photo";
 import { Link } from "@/i18n/navigation";
 import type { ArtistProfile } from "@/server/profiles";
@@ -61,11 +62,14 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
             <Image src={photoUrl} loader={photoLoader} unoptimized={Boolean(preview)}
               alt={preview ? t("preview") : profile.altText ?? ""} width={128} height={128}
               className="size-32 rounded-xl object-cover" />
-          ) : (
-            <span aria-hidden="true" className="grid size-32 place-items-center rounded-xl bg-control text-5xl font-bold">
-              {profile.displayName.slice(0, 1)}
-            </span>
-          )}
+          ) : (() => {
+            const initials = artistInitials(profile.displayName);
+            return (
+              <span aria-hidden="true" className="monogram size-32 rounded-xl" data-len={Math.min(4, initials.length)}>
+                <span>{initials}</span>
+              </span>
+            );
+          })()}
           <label className="field">{t("choosePhoto")}
             <input type="file" name="photo" ref={fileInput} accept={photoTypes.join(",")}
               aria-describedby="photo-hint" onChange={(event) => {
