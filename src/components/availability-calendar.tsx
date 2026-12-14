@@ -87,7 +87,6 @@ export function AvailabilityCalendar({
   const [joiningWaitlist, startJoinWaitlist] = useTransition();
   const sectionRef = useRef<HTMLElement>(null);
   const details = useRef<HTMLDivElement>(null);
-  const requestCard = useRef<HTMLDivElement>(null);
   const step = stepMinutes * 60_000;
   const minimum = minMinutes * 60_000;
   const time = new Intl.DateTimeFormat(locale, { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: false });
@@ -150,11 +149,6 @@ export function AvailabilityCalendar({
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       details.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
     });
-  }
-
-  function scrollToRequest() {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    requestCard.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
   }
 
   function handleInquirySubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -270,8 +264,28 @@ export function AvailabilityCalendar({
     { num: 3 as const, label: t("step3") },
   ];
 
+  const howItWorksCard = (
+    <div className="panel hidden gap-3 text-sm lg:grid">
+      <h4 className="font-bold tracking-tight">{tb("howItWorksTitle")}</h4>
+      <ol className="grid gap-2.5 text-muted">
+        {[tb("howItWorks1"), tb("howItWorks2"), tb("howItWorks3")].map((text, index) => (
+          <li key={text} className="flex items-start gap-2.5">
+            <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-control text-xs font-bold text-ink">
+              {index + 1}
+            </span>
+            <span>{text}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+
   return (
-    <section ref={sectionRef} aria-labelledby="availability-title" className="scroll-mt-6">
+    <section
+      ref={sectionRef}
+      aria-labelledby="availability-title"
+      className={effectiveStep === 1 && selectedEntries.length > 0 ? "scroll-mt-6 pb-24 lg:pb-0" : "scroll-mt-6"}
+    >
       <h2 id="availability-title" className="text-2xl font-bold tracking-tight sm:text-3xl">{t("sectionTitle")}</h2>
       <p className="mt-2 max-w-xl text-muted">{t("sectionHint")}</p>
 
@@ -311,8 +325,47 @@ export function AvailabilityCalendar({
 
       {effectiveStep === 1 && (
         <>
-          <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] lg:gap-8">
-            <div role="group" aria-label={t("calendar")} className="panel">
+          {selectedEntries.length > 0 && (
+            <div className="panel mt-5 border-accent/60 shadow-sm">
+              <div role="status" aria-label={t("selection")}>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="status-dot size-2 rounded-full bg-accent" aria-hidden="true" />
+                    <h3 className="text-lg font-bold tracking-tight">{t("selection")}</h3>
+                    <span className="count-badge">{t("selectionCount", { count: selectedEntries.length })}</span>
+                  </div>
+                  <button type="button" className="primary w-full sm:w-auto" onClick={() => goToStep(2)}>
+                    {t("continueToDetails")} <span aria-hidden="true">→</span>
+                  </button>
+                </div>
+                <ul className="mt-3 flex flex-wrap gap-2 border-t border-rule pt-3">
+                  {selectedEntries.map(([key, interval]) => {
+                    const label = longDay.format(atNoon(interval.eventDate));
+                    const hours = range(interval.start, interval.end, interval.eventDate);
+                    return (
+                      <li key={key} className="flex max-w-full items-center gap-2.5 rounded-xl border border-rule bg-paper/70 px-3 py-2 text-sm">
+                        <div className="min-w-0">
+                          <p className="font-semibold first-letter:uppercase">{label}</p>
+                          <p className="text-xs text-muted">
+                            {t("selectedSummary", { range: hours, duration: duration(interval.end - interval.start) })}
+                          </p>
+                        </div>
+                        <button type="button" className="icon-button size-8 shrink-0"
+                          aria-label={t("remove", { date: label, range: hours })} title={t("remove", { date: label, range: hours })}
+                          onClick={() => setSelected((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== key)))}>
+                          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor"
+                            strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </div>
+          )}
+
+          <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] lg:items-stretch lg:gap-8">
+            <div role="group" aria-label={t("calendar")} className="panel flex flex-col">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-lg font-bold tracking-tight capitalize sm:text-xl">{heading}</h3>
                 <div className="flex gap-2">
@@ -364,21 +417,23 @@ export function AvailabilityCalendar({
                 })}
               </div>
 
-              <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2.5 border-t border-rule pt-4 text-sm" aria-label={t("legend")}>
-                {statuses.map((status) => (
-                  <li key={status} className="flex items-center gap-2">
-                    <span className="legend-swatch" data-status={status} aria-hidden="true" />
-                    {t(status)}
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-3 text-xs text-muted">{t("timezone")}</p>
+              <div className="mt-auto pt-5">
+                <ul className="flex flex-wrap gap-x-5 gap-y-2.5 border-t border-rule pt-4 text-sm" aria-label={t("legend")}>
+                  {statuses.map((status) => (
+                    <li key={status} className="flex items-center gap-2">
+                      <span className="legend-swatch" data-status={status} aria-hidden="true" />
+                      {t(status)}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-3 text-xs text-muted">{t("timezone")}</p>
+              </div>
             </div>
 
-            <div className="grid gap-5 lg:sticky lg:top-6">
-              <div ref={details} className="panel scroll-mt-6">
+            <div className="flex flex-col gap-5">
+              <div ref={details} className="panel flex flex-1 flex-col scroll-mt-6">
                 {!open ? (
-                  <div className="flex flex-col items-center gap-3 py-6 text-center">
+                  <div className="flex flex-1 flex-col items-center justify-center gap-3 py-6 text-center">
                     <svg aria-hidden="true" viewBox="0 0 24 24" className="size-9 text-muted" fill="none"
                       stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                       <rect x="3" y="4.5" width="18" height="16" rx="2.5" />
@@ -406,6 +461,17 @@ export function AvailabilityCalendar({
                       const leftPct = (value: number) => `${Math.max(0, Math.min(100, ((value - timelineSpan.start) / total) * 100))}%`;
                       const widthPct = (spanMs: number) => `${Math.max(0, Math.min(100, (spanMs / total) * 100))}%`;
                       const isPartial = open.status === "partial";
+                      const anyInteracted = freeDrafts.some((item) => Boolean(drafts[item.draft.key] || selected[item.draft.key]));
+                      const visibleTimelineItems = freeDrafts
+                        .map(({ draft }, index) => {
+                          const isSaved = Boolean(selected[draft.key]);
+                          const isDrafted = Boolean(drafts[draft.key]);
+                          if (!isSaved && !isDrafted && (anyInteracted || index > 0)) return null;
+                          return { draft, isSaved };
+                        })
+                        .filter((item): item is { draft: (typeof freeDrafts)[number]["draft"]; isSaved: boolean } => Boolean(item));
+                      const hasSavedSlice = visibleTimelineItems.some((item) => item.isSaved);
+                      const hasDraftSlice = visibleTimelineItems.some((item) => !item.isSaved);
                       return (
                         <div className="mt-4 rounded-xl border border-rule bg-paper/60 p-3">
                           <div
@@ -424,20 +490,14 @@ export function AvailabilityCalendar({
                                 style={{ left: leftPct(w.start), width: widthPct(w.end - w.start) }}
                               />
                             ))}
-                            {freeDrafts.map(({ draft }, index) => {
-                              const isSaved = Boolean(selected[draft.key]);
-                              const isDrafted = Boolean(drafts[draft.key]);
-                              const anyInteracted = freeDrafts.some((item) => Boolean(drafts[item.draft.key] || selected[item.draft.key]));
-                              if (!isSaved && !isDrafted && (anyInteracted || index > 0)) return null;
-                              return (
-                                <span
-                                  key={`sel-${draft.key}`}
-                                  className="timeline-selection"
-                                  data-saved={isSaved || undefined}
-                                  style={{ left: leftPct(draft.start.start), width: widthPct(draft.end - draft.start.start) }}
-                                />
-                              );
-                            })}
+                            {visibleTimelineItems.map(({ draft, isSaved }) => (
+                              <span
+                                key={`sel-${draft.key}`}
+                                className="timeline-selection"
+                                data-saved={isSaved || undefined}
+                                style={{ left: leftPct(draft.start.start), width: widthPct(draft.end - draft.start.start) }}
+                              />
+                            ))}
                           </div>
                           <div className="mt-1.5 flex items-center justify-between text-xs font-medium text-muted tabular-nums">
                             <span>{clock(timelineSpan.start, open.date)}</span>
@@ -454,10 +514,18 @@ export function AvailabilityCalendar({
                                 {t("timelineBusy")}
                               </span>
                             )}
-                            <span className="inline-flex items-center gap-1.5">
-                              <span className="size-2.5 rounded-full bg-ink" aria-hidden="true" />
-                              {t("timelineSelected")}
-                            </span>
+                            {hasDraftSlice && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="size-2.5 rounded-full bg-ink" aria-hidden="true" />
+                                {t("timelineSelected")}
+                              </span>
+                            )}
+                            {hasSavedSlice && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="size-2.5 rounded-full bg-accent" aria-hidden="true" />
+                                {t("timelineSaved")}
+                              </span>
+                            )}
                           </div>
                         </div>
                       );
@@ -555,34 +623,37 @@ export function AvailabilityCalendar({
                           {minMinutes > 60 && (
                             <p className="mt-2 text-xs text-muted">{t("minDurationNote", { duration: duration(minimum) })}</p>
                           )}
-                          <button type="button" className="primary mt-4 w-full" onClick={() => {
-                            setErrorKey(null);
-                            setWaitlistFallbackSlot(null);
-                            setSelected((current) => ({ ...current, [draft.key]: { eventDate: open.date, start, end } }));
-                            goToStep(2);
-                          }}>
-                            {t("continueWithSlot")} <span aria-hidden="true">→</span>
-                          </button>
-                          <button type="button" className="month-link mt-2.5 w-full text-center" disabled={unchanged} onClick={() => {
-                            setErrorKey(null);
-                            setWaitlistFallbackSlot(null);
-                            setSelected((current) => ({ ...current, [draft.key]: { eventDate: open.date, start, end } }));
-                          }}>
-                            {unchanged ? t("added") : saved ? t("update") : t("add")}
-                          </button>
+                          {selectedEntries.length === 0 ? (
+                            <>
+                              <button type="button" className="primary mt-4 w-full" onClick={() => {
+                                setErrorKey(null);
+                                setWaitlistFallbackSlot(null);
+                                setSelected((current) => ({ ...current, [draft.key]: { eventDate: open.date, start, end } }));
+                                goToStep(2);
+                              }}>
+                                {t("continueWithSlot")} <span aria-hidden="true">→</span>
+                              </button>
+                              <button type="button" className="month-link mt-2.5 w-full text-center" disabled={unchanged} onClick={() => {
+                                setErrorKey(null);
+                                setWaitlistFallbackSlot(null);
+                                setSelected((current) => ({ ...current, [draft.key]: { eventDate: open.date, start, end } }));
+                              }}>
+                                {unchanged ? t("added") : saved ? t("update") : t("add")}
+                              </button>
+                            </>
+                          ) : (
+                            <button type="button" className="month-link mt-4 w-full text-center" disabled={unchanged} onClick={() => {
+                              setErrorKey(null);
+                              setWaitlistFallbackSlot(null);
+                              setSelected((current) => ({ ...current, [draft.key]: { eventDate: open.date, start, end } }));
+                            }}>
+                              {unchanged ? t("added") : saved ? t("update") : t("add")}
+                            </button>
+                          )}
                         </div>
                       );
                     })}
-                    {open.free.length > 0 && selectedEntries.length > 0 && (
-                      <button
-                        type="button"
-                        className="month-link mt-3 w-full text-center lg:hidden"
-                        onClick={scrollToRequest}
-                      >
-                        {t("continueToRequest")} ↓
-                      </button>
-                    )}
-                    {open.free.length > 0 && <p className="mt-4 text-xs text-muted">{t("requestNote")}</p>}
+                    {open.free.length > 0 && <p className="mt-auto pt-4 text-xs text-muted">{t("requestNote")}</p>}
 
                     {showWaitlistPanel && waitlistDraft && waitlistDraft.start && waitlistDraft.end != null && (
                       <div className="mt-4 grid gap-3.5 border-t border-rule pt-4">
@@ -669,39 +740,15 @@ export function AvailabilityCalendar({
           </div>
 
           {selectedEntries.length > 0 && (
-            <div ref={requestCard} className="panel mt-5 scroll-mt-6">
-              <div role="status" aria-label={t("selection")}>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <h3 className="text-lg font-bold tracking-tight">{t("selection")}</h3>
-                    <span className="count-badge">{t("selectionCount", { count: selectedEntries.length })}</span>
-                  </div>
-                  <button type="button" className="primary w-full sm:w-auto" onClick={() => goToStep(2)}>
-                    {t("continueToDetails")} <span aria-hidden="true">→</span>
-                  </button>
+            <div className="fixed inset-x-0 bottom-0 z-30 border-t border-rule bg-surface/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
+              <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold tracking-wide text-muted uppercase">{t("selection")}</p>
+                  <p className="truncate text-sm font-bold">{t("selectionCount", { count: selectedEntries.length })}</p>
                 </div>
-                <ul className="mt-3 divide-y divide-rule border-t border-rule">
-                  {selectedEntries.map(([key, interval]) => {
-                    const label = longDay.format(atNoon(interval.eventDate));
-                    const hours = range(interval.start, interval.end, interval.eventDate);
-                    return (
-                      <li key={key} className="flex items-center justify-between gap-3 py-3">
-                        <div className="min-w-0">
-                          <p className="font-semibold first-letter:uppercase">{label}</p>
-                          <p className="text-sm text-muted">
-                            {t("selectedSummary", { range: hours, duration: duration(interval.end - interval.start) })}
-                          </p>
-                        </div>
-                        <button type="button" className="icon-button shrink-0"
-                          aria-label={t("remove", { date: label, range: hours })} title={t("remove", { date: label, range: hours })}
-                          onClick={() => setSelected((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== key)))}>
-                          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor"
-                            strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+                <button type="button" className="primary shrink-0" onClick={() => goToStep(2)}>
+                  {t("continueToDetails")} <span aria-hidden="true">→</span>
+                </button>
               </div>
             </div>
           )}
@@ -709,35 +756,9 @@ export function AvailabilityCalendar({
       )}
 
       {effectiveStep === 2 && (
-        <div className="panel mx-auto mt-6 max-w-2xl">
-          <div className="rounded-xl border border-rule bg-paper/60 p-3.5">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <h3 className="text-sm font-bold tracking-tight">{t("selection")}</h3>
-                <span className="count-badge">{t("selectionCount", { count: selectedEntries.length })}</span>
-              </div>
-              <button type="button" className="text-link text-sm" onClick={() => goToStep(1)}>
-                {t("edit")}
-              </button>
-            </div>
-            <ul className="mt-2 divide-y divide-rule/70">
-              {selectedEntries.map(([key, interval]) => {
-                const label = longDay.format(atNoon(interval.eventDate));
-                const hours = range(interval.start, interval.end, interval.eventDate);
-                return (
-                  <li key={key} className="flex items-center justify-between gap-3 py-2 text-sm">
-                    <div className="min-w-0">
-                      <span className="font-semibold first-letter:uppercase">{label}</span>
-                      <span className="text-muted"> · {t("selectedSummary", { range: hours, duration: duration(interval.end - interval.start) })}</span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-
+        <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] lg:gap-8">
           <form
-            className="mt-5 grid gap-5"
+            className="panel grid gap-5"
             onSubmit={(event) => {
               event.preventDefault();
               setErrorKey(null);
@@ -843,119 +864,165 @@ export function AvailabilityCalendar({
               </button>
             </div>
           </form>
+
+          <aside className="order-first grid gap-5 lg:sticky lg:top-6 lg:order-last">
+            <div className="panel border-accent/50">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="status-dot size-2 rounded-full bg-accent" aria-hidden="true" />
+                    <h3 className="text-base font-bold tracking-tight">{t("selection")}</h3>
+                  </div>
+                  <p className="mt-1 text-sm text-muted">{tb("reviewArtist")}: <span className="font-semibold text-ink">{artistName}</span></p>
+                </div>
+                <button type="button" className="text-link shrink-0 text-sm" onClick={() => goToStep(1)}>
+                  {t("edit")}
+                </button>
+              </div>
+              <ul className="mt-3 divide-y divide-rule border-t border-rule">
+                {selectedEntries.map(([key, interval]) => {
+                  const label = longDay.format(atNoon(interval.eventDate));
+                  const hours = range(interval.start, interval.end, interval.eventDate);
+                  return (
+                    <li key={key} className="py-2.5 text-sm">
+                      <p className="font-semibold first-letter:uppercase">{label}</p>
+                      <p className="text-muted">
+                        {t("selectedSummary", { range: hours, duration: duration(interval.end - interval.start) })}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="mt-2 text-xs text-muted">{t("timezone")}</p>
+            </div>
+            {howItWorksCard}
+          </aside>
         </div>
       )}
 
       {effectiveStep === 3 && (
-        <div className="mx-auto mt-6 grid max-w-2xl gap-5">
+        <div className="mt-6 grid gap-5">
           {selectedEntries.length > 0 && (
-            <form className="panel grid gap-5" onSubmit={handleInquirySubmit}>
-              <div>
-                <h3 className="text-xl font-bold tracking-tight">{tb("reviewTitle")}</h3>
-                <p className="mt-1 text-sm text-muted">{tb("reviewHint")}</p>
-              </div>
-
-              <div className="grid gap-4 rounded-xl border border-rule bg-paper/60 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("reviewSchedule")}</p>
-                    <p className="mt-1 text-sm font-semibold">{tb("reviewArtist")}: {artistName}</p>
-                  </div>
-                  <button type="button" className="text-link shrink-0 text-sm" disabled={submitting} onClick={() => goToStep(1)}>
-                    {t("edit")}
-                  </button>
+            <form
+              className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] lg:gap-8"
+              onSubmit={handleInquirySubmit}
+            >
+              <div className="panel grid gap-5">
+                <div>
+                  <h3 className="text-xl font-bold tracking-tight">{tb("reviewTitle")}</h3>
+                  <p className="mt-1 text-sm text-muted">{tb("reviewHint")}</p>
                 </div>
-                <ul className="divide-y divide-rule/70 border-t border-rule/70">
-                  {selectedEntries.map(([key, interval]) => {
-                    const label = longDay.format(atNoon(interval.eventDate));
-                    const hours = range(interval.start, interval.end, interval.eventDate);
-                    return (
-                      <li key={key} className="py-2.5 text-sm">
-                        <p className="font-semibold first-letter:uppercase">{label}</p>
-                        <p className="text-muted">
-                          {t("selectedSummary", { range: hours, duration: duration(interval.end - interval.start) })}
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <p className="text-xs text-muted">{t("timezone")}</p>
-              </div>
 
-              <div className="grid gap-4 rounded-xl border border-rule bg-paper/60 p-4 text-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("eventSection")}</p>
-                  <button type="button" className="text-link shrink-0 text-sm" disabled={submitting} onClick={() => goToStep(2)}>
-                    {t("edit")}
-                  </button>
-                </div>
-                <dl className="grid gap-2 sm:grid-cols-2">
-                  <div>
-                    <dt className="text-xs text-muted">{tb("eventType")}</dt>
-                    <dd className="font-semibold">{selectedEventType?.label}</dd>
+                <div className="grid gap-4 rounded-xl border border-rule bg-paper/60 p-4 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("eventSection")}</p>
+                    <button type="button" className="text-link shrink-0 text-sm" disabled={submitting} onClick={() => goToStep(2)}>
+                      {t("edit")}
+                    </button>
                   </div>
-                  <div>
-                    <dt className="text-xs text-muted">{tb("city")}</dt>
-                    <dd className="font-semibold">{formValues.locationCity}</dd>
-                  </div>
-                  {formValues.locationVenue.trim() && (
-                    <div className="sm:col-span-2">
-                      <dt className="text-xs text-muted">{tb("venue")}</dt>
-                      <dd className="font-semibold">{formValues.locationVenue.trim()}</dd>
+                  <dl className="grid gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <dt className="text-xs text-muted">{tb("eventType")}</dt>
+                      <dd className="font-semibold">{selectedEventType?.label}</dd>
                     </div>
-                  )}
-                  {formValues.message.trim() && (
-                    <div className="sm:col-span-2">
-                      <dt className="text-xs text-muted">{tb("message")}</dt>
-                      <dd className="whitespace-pre-wrap text-ink">{formValues.message.trim()}</dd>
+                    <div>
+                      <dt className="text-xs text-muted">{tb("city")}</dt>
+                      <dd className="font-semibold">{formValues.locationCity}</dd>
                     </div>
-                  )}
-                </dl>
-              </div>
+                    {formValues.locationVenue.trim() && (
+                      <div className="sm:col-span-2">
+                        <dt className="text-xs text-muted">{tb("venue")}</dt>
+                        <dd className="font-semibold">{formValues.locationVenue.trim()}</dd>
+                      </div>
+                    )}
+                    {formValues.message.trim() && (
+                      <div className="sm:col-span-2">
+                        <dt className="text-xs text-muted">{tb("message")}</dt>
+                        <dd className="whitespace-pre-wrap text-ink">{formValues.message.trim()}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
 
-              <div className="grid gap-3 rounded-xl border border-rule bg-paper/60 p-4 text-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("contactSection")}</p>
-                  <button type="button" className="text-link shrink-0 text-sm" disabled={submitting} onClick={() => goToStep(2)}>
-                    {t("edit")}
+                <div className="grid gap-3 rounded-xl border border-rule bg-paper/60 p-4 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("contactSection")}</p>
+                    <button type="button" className="text-link shrink-0 text-sm" disabled={submitting} onClick={() => goToStep(2)}>
+                      {t("edit")}
+                    </button>
+                  </div>
+                  <dl className="grid gap-2.5 sm:grid-cols-3">
+                    <div>
+                      <dt className="text-xs text-muted">{tb("name")}</dt>
+                      <dd className="font-semibold break-words">{formValues.clientName}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted">{tb("email")}</dt>
+                      <dd className="font-semibold break-all">{formValues.clientEmail}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted">{tb("phone")}</dt>
+                      <dd className="font-semibold break-all">{formValues.clientPhone}</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="border-t border-rule pt-4">
+                  <button
+                    type="button"
+                    className="month-link w-full text-center sm:w-auto"
+                    disabled={submitting}
+                    onClick={() => goToStep(2)}
+                  >
+                    <span aria-hidden="true">←</span> {tb("backToDetails")}
                   </button>
                 </div>
-                <dl className="grid gap-2 sm:grid-cols-3">
-                  <div>
-                    <dt className="text-xs text-muted">{tb("name")}</dt>
-                    <dd className="font-semibold break-words">{formValues.clientName}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted">{tb("email")}</dt>
-                    <dd className="font-semibold break-all">{formValues.clientEmail}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted">{tb("phone")}</dt>
-                    <dd className="font-semibold break-all">{formValues.clientPhone}</dd>
-                  </div>
-                </dl>
               </div>
 
-              {turnstileSiteKey && (
-                <div className="cf-turnstile" data-sitekey={turnstileSiteKey} />
-              )}
-              {errorKey && (
-                <p role="alert" className="text-sm font-semibold text-accent">{tb(errorKey as "failed")}</p>
-              )}
+              <aside className="grid gap-5 lg:sticky lg:top-6">
+                <div className="panel grid gap-4 border-accent/50">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="status-dot size-2 rounded-full bg-accent" aria-hidden="true" />
+                        <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("reviewSchedule")}</p>
+                      </div>
+                      <p className="mt-1.5 text-sm font-semibold">{tb("reviewArtist")}: {artistName}</p>
+                    </div>
+                    <button type="button" className="text-link shrink-0 text-sm" disabled={submitting} onClick={() => goToStep(1)}>
+                      {t("edit")}
+                    </button>
+                  </div>
+                  <ul className="divide-y divide-rule border-t border-rule">
+                    {selectedEntries.map(([key, interval]) => {
+                      const label = longDay.format(atNoon(interval.eventDate));
+                      const hours = range(interval.start, interval.end, interval.eventDate);
+                      return (
+                        <li key={key} className="py-2.5 text-sm">
+                          <p className="font-semibold first-letter:uppercase">{label}</p>
+                          <p className="text-muted">
+                            {t("selectedSummary", { range: hours, duration: duration(interval.end - interval.start) })}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="text-xs text-muted">{t("timezone")}</p>
 
-              <div className="flex flex-col-reverse gap-3 border-t border-rule pt-4 sm:flex-row sm:items-center sm:justify-between">
-                <button
-                  type="button"
-                  className="month-link w-full text-center sm:w-auto"
-                  disabled={submitting}
-                  onClick={() => goToStep(2)}
-                >
-                  <span aria-hidden="true">←</span> {tb("backToDetails")}
-                </button>
-                <button type="submit" className="primary w-full sm:w-auto" disabled={submitting}>
-                  {submitting ? tb("submitting") : tb("submit")}
-                </button>
-              </div>
+                  {turnstileSiteKey && (
+                    <div className="cf-turnstile" data-sitekey={turnstileSiteKey} />
+                  )}
+                  {errorKey && (
+                    <p role="alert" className="text-sm font-semibold text-accent">{tb(errorKey as "failed")}</p>
+                  )}
+
+                  <button type="submit" className="primary w-full" disabled={submitting}>
+                    {submitting ? tb("submitting") : tb("submit")}
+                  </button>
+                </div>
+
+                {howItWorksCard}
+              </aside>
             </form>
           )}
 
