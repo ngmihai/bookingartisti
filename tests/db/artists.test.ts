@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, expect, test } from "vitest";
 import { connect } from "../../src/server/db";
+import { artistSettings, artistTranslations, artists, users } from "../../src/server/db/schema";
 import { loadProfile, saveProfile } from "../../src/server/profiles";
 import { createArtist, listArtists } from "../../src/server/artists";
 import { profileSchema } from "../../src/artist-schema";
@@ -40,4 +43,57 @@ test("photo description and existing genres are validated before changing a prof
   const invalid = { ...draft, genres: [crypto.randomUUID()] };
   expect(await saveProfile(db, artist, own, before!.revision, invalid)).toBe("invalid");
   expect(await loadProfile(db, admin, own, "en")).toEqual(before);
+});
+
+test("an artist can configure and reset their minimum booking slot duration", async () => {
+  const userId = randomUUID();
+  const artistId = randomUUID();
+  const slug = `slot-${randomUUID().slice(0, 8)}`;
+  await db.insert(users).values({
+    id: userId,
+    email: `${slug}@example.invalid`,
+    name: "Slot Artist",
+    role: "artist",
+    status: "active",
+  });
+  await db.insert(artists).values({
+    id: artistId,
+    userId,
+    slug,
+    displayName: "Slot Artist",
+    createdBy: admin.id,
+  });
+  await db.insert(artistSettings).values({ artistId });
+
+  try {
+    const scopedArtist = { id: userId, role: "artist" } as const;
+    const before = await loadProfile(db, scopedArtist, artistId, "ro");
+    expect(before).not.toBeNull();
+    expect(before!.minGigMinutes).toBeNull();
+
+    expect(await saveProfile(
+      db,
+      scopedArtist,
+      artistId,
+      before!.revision,
+      profileSchema.parse({ displayName: before!.displayName, minGigMinutes: "120" }),
+    )).toBe("saved");
+    const updated = await loadProfile(db, scopedArtist, artistId, "ro");
+    expect(updated!.minGigMinutes).toBe(120);
+
+    expect(await saveProfile(
+      db,
+      scopedArtist,
+      artistId,
+      updated!.revision,
+      profileSchema.parse({ displayName: before!.displayName, minGigMinutes: "" }),
+    )).toBe("saved");
+    const reset = await loadProfile(db, scopedArtist, artistId, "ro");
+    expect(reset!.minGigMinutes).toBeNull();
+  } finally {
+    await db.delete(artistTranslations).where(eq(artistTranslations.artistId, artistId));
+    await db.delete(artistSettings).where(eq(artistSettings.artistId, artistId));
+    await db.delete(artists).where(eq(artists.id, artistId));
+    await db.delete(users).where(eq(users.id, userId));
+  }
 });

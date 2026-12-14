@@ -106,11 +106,16 @@ test("visitors can browse published artists, partial gig cities, pending days an
     await page.goto(`/artisti/demo-orbita?month=${live.event_date.slice(0, 7)}`);
     await expect(page.getByText("Europe/Bucharest")).toBeVisible();
     await expect(page.getByRole("list", { name: "Legendă statusuri" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Cererea ta" })).toHaveCount(0);
     const day = String(Number(live.event_date.slice(8)));
     await page.getByRole("button", { name: new RegExp(`^${day} Parțial`) }).click();
     await expect(page.getByText("Brașov")).toBeVisible();
     await expect(page.getByText("Client Demo")).toHaveCount(0);
+    await page.getByRole("img", { name: /Programul zilei/ }).waitFor();
+    await page.getByRole("button", { name: "1 h" }).first().click();
+    await page.getByRole("button", { name: "Toată fereastra" }).first().click();
     await page.getByRole("button", { name: "Adaugă la cerere" }).first().click();
+    await expect(page.getByRole("heading", { name: "Cererea ta" })).toBeVisible();
     await expect(page.getByRole("status")).toContainText("16:00");
     const liveMonth = live.event_date.slice(0, 7);
     await page.getByRole("link", { name: "Luna următoare" }).click();

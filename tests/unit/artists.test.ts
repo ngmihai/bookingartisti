@@ -13,6 +13,12 @@ test("invitations normalize email addresses and accept only language-neutral slu
 test("a private draft needs only a nonblank name, while links must be web URLs", () => {
   const draft = { displayName: "Orbita" };
   expect(profileSchema.safeParse(draft).success).toBe(true);
+  expect(profileSchema.parse(draft).minGigMinutes).toBeNull();
+  expect(profileSchema.parse({ ...draft, minGigMinutes: "" }).minGigMinutes).toBeNull();
+  expect(profileSchema.parse({ ...draft, minGigMinutes: "120" }).minGigMinutes).toBe(120);
+  expect(profileSchema.safeParse({ ...draft, minGigMinutes: "45" }).success).toBe(false);
+  expect(profileSchema.safeParse({ ...draft, minGigMinutes: "0" }).success).toBe(false);
+  expect(profileSchema.safeParse({ ...draft, minGigMinutes: "900" }).success).toBe(false);
   expect(profileSchema.safeParse({ displayName: " " }).success).toBe(false);
   expect(profileSchema.safeParse({ ...draft, website: "mailto:artist@example.invalid" }).success).toBe(false);
   expect(profileSchema.safeParse({ ...draft, website: "https://example.invalid/" }).success).toBe(true);

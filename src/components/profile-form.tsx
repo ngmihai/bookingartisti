@@ -4,13 +4,14 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { toggleArtistVisibility, updateProfile } from "@/app/account-actions";
-import { linkKinds, maxPhotoBytes, photoTypes, profileSchema } from "@/artist-schema";
+import { linkKinds, maxPhotoBytes, minGigMinuteOptions, photoTypes, profileSchema } from "@/artist-schema";
 import { photoLoader } from "@/components/artist-photo";
 import { Link } from "@/i18n/navigation";
 import type { ArtistProfile } from "@/server/profiles";
 
 export function ProfileForm({ profile, canPublish = false }: { profile: ArtistProfile; canPublish?: boolean }) {
   const t = useTranslations("Portal");
+  const tc = useTranslations("Catalogue");
   const [result, setResult] = useState<Awaited<ReturnType<typeof updateProfile>>>();
   const [pending, start] = useTransition();
   const [preview, setPreview] = useState<string>();
@@ -148,7 +149,22 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
             </div>
           </fieldset>
           <section className="grid gap-3">
-            <h2>{t("notifications")}</h2>
+            <h2>{t("bookingRules")}</h2>
+            <label className="field max-w-xs">{t("minGigMinutes")}
+              <select name="minGigMinutes" defaultValue={profile.minGigMinutes == null ? "" : String(profile.minGigMinutes)}
+                aria-describedby="min-gig-hint">
+                <option value="">{t("minGigDefault")}</option>
+                {minGigMinuteOptions.map((minutes) => {
+                  const hours = Math.floor(minutes / 60);
+                  const rem = minutes % 60;
+                  const label = hours && rem
+                    ? tc("hoursMinutes", { hours, minutes: rem })
+                    : hours ? tc("hours", { hours }) : tc("minutesOnly", { minutes });
+                  return <option key={minutes} value={String(minutes)}>{label}</option>;
+                })}
+              </select>
+            </label>
+            <p id="min-gig-hint" className="-mt-1 text-sm text-muted">{t("minGigHint")}</p>
             <label className="genre w-fit">
               <input type="hidden" name="showGigCity" value="0" />
               <input type="checkbox" name="showGigCity" value="1" defaultChecked={profile.showGigCity} />

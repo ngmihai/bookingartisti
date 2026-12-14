@@ -106,13 +106,17 @@ export function AvailabilityCalendar({
     return hours ? t("hours", { hours }) : t("minutesOnly", { minutes });
   }
 
-  function draftFor(date: string, window: Interval, prefix = "") {
+  function draftFor(date: string, window: Interval, prefix = "", defaultFull = false) {
     const choices = slotChoices(window, step, minimum);
     const key = `${prefix}${date}:${window.start}`;
     const current = drafts[key] ?? selected[key];
     const start = choices.find((choice) => choice.start === current?.start) ?? choices[0];
     const ends = start?.ends ?? [];
-    const end = current?.end != null && ends.includes(current.end) ? current.end : ends.at(-1);
+    const preferredMs = Math.max(minimum, 2 * 60 * 60_000);
+    const fallbackEnd = defaultFull
+      ? ends.at(-1)
+      : (ends.find((option) => option - start.start === preferredMs) ?? ends.at(-1));
+    const end = current?.end != null && ends.includes(current.end) ? current.end : fallbackEnd;
     return { key, choices, start, ends, end };
   }
 
@@ -222,7 +226,22 @@ export function AvailabilityCalendar({
     && (open.status === "pending" || (open.status === "unavailable" && open.hasConfirmedBlock)),
   );
   const waitlistFirstWindow = open && showWaitlistPanel ? openWaitlistWindows[0] : null;
-  const waitlistDraft = open && waitlistFirstWindow ? draftFor(open.date, waitlistFirstWindow, "wl:") : null;
+  const waitlistDraft = open && waitlistFirstWindow ? draftFor(open.date, waitlistFirstWindow, "wl:", true) : null;
+
+  const freeDrafts = open
+    ? open.free
+      .map((window) => ({ window, draft: draftFor(open.date, window) }))
+      .filter((entry): entry is { window: Interval; draft: ReturnType<typeof draftFor> & { start: NonNullable<ReturnType<typeof draftFor>["start"]>; end: number } } =>
+        Boolean(entry.draft.start && entry.draft.end != null),
+      )
+    : [];
+  const timelineBasis = open ? (open.openWindows?.length ? open.openWindows : open.free) : [];
+  const timelineSpan = open && freeDrafts.length > 0
+    ? {
+      start: Math.min(...timelineBasis.map((w) => w.start), ...open.free.map((w) => w.start)),
+      end: Math.max(...timelineBasis.map((w) => w.end), ...open.free.map((w) => w.end)),
+    }
+    : null;
 
   return (
     <section aria-labelledby="availability-title">
@@ -319,26 +338,140 @@ export function AvailabilityCalendar({
                 {open.status === "unavailable" && showWaitlistPanel && (
                   <p className="mt-3 text-sm text-muted">{t("unavailableWaitlistHint")}</p>
                 )}
-                {open.free.map((window) => {
-                  const draft = draftFor(open.date, window);
-                  if (!draft.start || draft.end == null) return null;
+                {timelineSpan && open.free.length > 0 && (() => {
+                  const total = Math.max(1, timelineSpan.end - timelineSpan.start);
+                  const leftPct = (value: number) => `${Math.max(0, Math.min(100, ((value - timelineSpan.start) / total) * 100))}%`;
+                  const widthPct = (spanMs: number) => `${Math.max(0, Math.min(100, (spanMs / total) * 100))}%`;
+                  const isPartial = open.status === "partial";
+                  return (
+                    <div className="mt-4 rounded-xl border border-rule bg-paper/60 p-3">
+                      <div
+                        className="timeline-track"
+                        data-partial={isPartial || undefined}
+                        role="img"
+                        aria-label={t("timelineLabel", {
+                          start: clock(timelineSpan.start, open.date),
+                          end: clock(timelineSpan.end, open.date),
+                        })}
+                      >
+                        {open.free.map((w) => (
+                          <span
+                            key={`free-${w.start}`}
+                            className="timeline-free"
+                            style={{ left: leftPct(w.start), width: widthPct(w.end - w.start) }}
+                          />
+                        ))}
+                        {freeDrafts.map(({ draft }, index) => {
+                          const isSaved = Boolean(selected[draft.key]);
+                          const isDrafted = Boolean(drafts[draft.key]);
+                          const anyInteracted = freeDrafts.some((item) => Boolean(drafts[item.draft.key] || selected[item.draft.key]));
+                          if (!isSaved && !isDrafted && (anyInteracted || index > 0)) return null;
+                          return (
+                            <span
+                              key={`sel-${draft.key}`}
+                              className="timeline-selection"
+                              data-saved={isSaved || undefined}
+                              style={{ left: leftPct(draft.start.start), width: widthPct(draft.end - draft.start.start) }}
+                            />
+                          );
+                        })}
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between text-xs font-medium text-muted tabular-nums">
+                        <span>{clock(timelineSpan.start, open.date)}</span>
+                        <span>{clock(timelineSpan.end, open.date)}</span>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] font-semibold text-muted">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="size-2.5 rounded-sm border border-[var(--available-line)] bg-[var(--available-bg)]" aria-hidden="true" />
+                          {t("timelineFree")}
+                        </span>
+                        {isPartial && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="timeline-busy-swatch size-2.5 rounded-sm border border-rule" aria-hidden="true" />
+                            {t("timelineBusy")}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="size-2.5 rounded-full bg-ink" aria-hidden="true" />
+                          {t("timelineSelected")}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
+                {freeDrafts.map(({ window, draft }) => {
                   const start = draft.start.start;
                   const end = draft.end;
                   const saved = selected[draft.key];
                   const unchanged = saved?.start === start && saved.end === end;
+                  const windowMinutes = Math.round((window.end - window.start) / 60_000);
+                  const presetMinutes = Array.from(new Set([minMinutes, 60, 120, 180, 240]))
+                    .filter((m) => m >= minMinutes && m < windowMinutes && m % stepMinutes === 0)
+                    .slice(0, 4);
+                  const showFullWindowChip = windowMinutes > minMinutes;
+                  const isFullWindow = start === draft.choices[0].start && end === window.end;
                   return (
                     <div key={window.start} className="slot-picker mt-4 border-t border-rule pt-4">
                       <div className="flex items-baseline justify-between gap-2">
                         <p className="text-sm font-semibold">{t("freeWindow", { range: range(window.start, window.end, open.date) })}</p>
                         <span className="text-xs font-semibold text-muted">{t("duration", { duration: duration(end - start) })}</span>
                       </div>
+                      {(presetMinutes.length > 0 || showFullWindowChip) && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label={t("quickDurations")}>
+                          {presetMinutes.map((mins) => {
+                            const presetMs = mins * 60_000;
+                            const activeChip = end - start === presetMs && !(isFullWindow && !showFullWindowChip);
+                            return (
+                              <button
+                                key={mins}
+                                type="button"
+                                className="duration-chip"
+                                aria-pressed={activeChip}
+                                onClick={() => {
+                                  const candidateEnd = start + presetMs;
+                                  if (candidateEnd <= window.end && draft.ends.includes(candidateEnd)) {
+                                    setDrafts((current) => ({ ...current, [draft.key]: { start, end: candidateEnd } }));
+                                    return;
+                                  }
+                                  const shifted = [...draft.choices]
+                                    .reverse()
+                                    .find((choice) => choice.start + presetMs <= window.end && choice.ends.includes(choice.start + presetMs));
+                                  if (shifted) {
+                                    setDrafts((current) => ({ ...current, [draft.key]: { start: shifted.start, end: shifted.start + presetMs } }));
+                                  }
+                                }}
+                              >
+                                {duration(presetMs)}
+                              </button>
+                            );
+                          })}
+                          {showFullWindowChip && (
+                            <button
+                              type="button"
+                              className="duration-chip"
+                              aria-pressed={isFullWindow}
+                              onClick={() => {
+                                setDrafts((current) => ({
+                                  ...current,
+                                  [draft.key]: { start: draft.choices[0].start, end: window.end },
+                                }));
+                              }}
+                            >
+                              {t("fullWindow")}
+                            </button>
+                          )}
+                        </div>
+                      )}
                       <div className="mt-3 grid grid-cols-2 gap-3">
                         <label className="field">{t("start")}
                           <select value={start} onChange={(event) => {
                             const nextStart = Number(event.target.value);
                             const next = draft.choices.find((choice) => choice.start === nextStart);
+                            const currentDuration = end - start;
+                            const preservedEnd = nextStart + currentDuration;
+                            const nextEnd = next?.ends.includes(preservedEnd) ? preservedEnd : (next?.ends.at(-1) ?? nextStart);
                             setDrafts((current) => ({
-                              ...current, [draft.key]: { start: nextStart, end: next?.ends.at(-1) ?? nextStart },
+                              ...current, [draft.key]: { start: nextStart, end: nextEnd },
                             }));
                           }}>
                             {draft.choices.map((choice) => (
@@ -356,6 +489,9 @@ export function AvailabilityCalendar({
                           </select>
                         </label>
                       </div>
+                      {minMinutes > 60 && (
+                        <p className="mt-2 text-xs text-muted">{t("minDurationNote", { duration: duration(minimum) })}</p>
+                      )}
                       <button type="button" className="primary mt-4 w-full" disabled={unchanged} onClick={() => {
                         setErrorKey(null);
                         setWaitlistFallbackSlot(null);
@@ -459,15 +595,14 @@ export function AvailabilityCalendar({
             )}
           </div>
 
+          {(selectedEntries.length > 0 || Boolean(waitlistFallbackSlot)) && (
           <div ref={requestCard} className="panel scroll-mt-6">
-            <div role="status" aria-label={t("selection")}>
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="text-lg font-bold tracking-tight">{t("selection")}</h3>
-                {selectedEntries.length > 0 && (
+            {selectedEntries.length > 0 && (
+              <div role="status" aria-label={t("selection")}>
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-lg font-bold tracking-tight">{t("selection")}</h3>
                   <span className="count-badge">{t("selectionCount", { count: selectedEntries.length })}</span>
-                )}
-              </div>
-              {selectedEntries.length === 0 ? <p className="mt-2 text-sm text-muted">{t("none")}</p> : (
+                </div>
                 <ul className="mt-2 divide-y divide-rule">
                   {selectedEntries.map(([key, interval]) => {
                     const label = longDay.format(atNoon(interval.eventDate));
@@ -490,41 +625,51 @@ export function AvailabilityCalendar({
                     );
                   })}
                 </ul>
-              )}
-            </div>
+              </div>
+            )}
 
             {selectedEntries.length > 0 && (
-              <form className="mt-4 grid gap-3.5 border-t border-rule pt-4" onSubmit={handleInquirySubmit}>
+              <form className="mt-4 grid gap-4 border-t border-rule pt-4" onSubmit={handleInquirySubmit}>
                 <div>
                   <h4 className="font-bold tracking-tight">{tb("formTitle")}</h4>
                   <p className="mt-1 text-xs text-muted">{tb("formHint")}</p>
                 </div>
-                <fieldset disabled={submitting} className="grid gap-3">
-                  <label className="field">{tb("name")}
-                    <input name="clientName" required minLength={2} maxLength={120} autoComplete="name" />
-                  </label>
-                  <label className="field">{tb("email")}
-                    <input type="email" name="clientEmail" required maxLength={254} autoComplete="email" />
-                  </label>
-                  <label className="field">{tb("phone")}
-                    <input type="tel" name="clientPhone" required minLength={7} maxLength={32} autoComplete="tel" />
-                  </label>
-                  <label className="field">{tb("eventType")}
-                    <select name="eventTypeId" required defaultValue={eventTypes[0]?.id ?? ""}>
-                      {eventTypes.map((type) => (
-                        <option key={type.id} value={type.id}>{type.label}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">{tb("city")}
-                    <input name="locationCity" required minLength={2} maxLength={120} />
-                  </label>
-                  <label className="field">{tb("venue")}
-                    <input name="locationVenue" maxLength={200} />
-                  </label>
-                  <label className="field">{tb("message")}
-                    <textarea name="message" rows={2} maxLength={2000} />
-                  </label>
+                <fieldset disabled={submitting} className="grid gap-4">
+                  <div className="grid gap-3">
+                    <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("eventSection")}</p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="field">{tb("eventType")}
+                        <select name="eventTypeId" required defaultValue={eventTypes[0]?.id ?? ""}>
+                          {eventTypes.map((type) => (
+                            <option key={type.id} value={type.id}>{type.label}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="field">{tb("city")}
+                        <input name="locationCity" required minLength={2} maxLength={120} />
+                      </label>
+                    </div>
+                    <label className="field">{tb("venue")}
+                      <input name="locationVenue" maxLength={200} />
+                    </label>
+                  </div>
+                  <div className="grid gap-3 border-t border-rule/70 pt-3.5">
+                    <p className="text-xs font-bold tracking-wider text-muted uppercase">{tb("contactSection")}</p>
+                    <label className="field">{tb("name")}
+                      <input name="clientName" required minLength={2} maxLength={120} autoComplete="name" />
+                    </label>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="field">{tb("email")}
+                        <input type="email" name="clientEmail" required maxLength={254} autoComplete="email" />
+                      </label>
+                      <label className="field">{tb("phone")}
+                        <input type="tel" name="clientPhone" required minLength={7} maxLength={32} autoComplete="tel" />
+                      </label>
+                    </div>
+                    <label className="field">{tb("message")}
+                      <textarea name="message" rows={2} maxLength={2000} />
+                    </label>
+                  </div>
                   {turnstileSiteKey && (
                     <div className="cf-turnstile" data-sitekey={turnstileSiteKey} />
                   )}
@@ -540,7 +685,7 @@ export function AvailabilityCalendar({
 
             {waitlistFallbackSlot && (
               <form
-                className="mt-4 grid gap-3 border-t border-rule pt-4"
+                className={selectedEntries.length > 0 ? "mt-4 grid gap-3 border-t border-rule pt-4" : "grid gap-3"}
                 onSubmit={(event) => handleWaitlistSubmit(waitlistFallbackSlot, event)}
               >
                 <div>
@@ -571,6 +716,7 @@ export function AvailabilityCalendar({
               </form>
             )}
           </div>
+          )}
         </div>
       </div>
     </section>

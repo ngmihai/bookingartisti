@@ -17,6 +17,7 @@ export async function loadProfile(db: Reader, actor: Actor, id: string, locale: 
     id: artists.id, displayName: artists.displayName, slug: artists.slug, baseCity: artists.baseCity,
     whatsappPhone: artists.whatsappPhone, isPublic: artists.isPublic, revision: artists.profileRevision,
     photoId: artistMedia.id, altText: artistMedia.altText, showGigCity: artistSettings.showGigCity,
+    minGigMinutes: artistSettings.minGigMinutes,
     notifyEmail: artistSettings.notifyEmail, notifyWhatsapp: artistSettings.notifyWhatsapp,
     waitlistEnabled: artistSettings.waitlistEnabled, icsTokenHash: artistSettings.icsTokenHash,
   }).from(artists).leftJoin(artistMedia, and(
@@ -39,6 +40,7 @@ export async function loadProfile(db: Reader, actor: Actor, id: string, locale: 
   return {
     ...artistRest,
     showGigCity: artist.showGigCity ?? true,
+    minGigMinutes: artist.minGigMinutes ?? null,
     notifyEmail: artist.notifyEmail ?? true,
     notifyWhatsapp: artist.notifyWhatsapp ?? true,
     waitlistEnabled: artist.waitlistEnabled ?? true,
@@ -129,6 +131,7 @@ export async function saveProfile(
       if (links.length) await tx.insert(artistLinks).values(links);
       await tx.update(artistSettings).set({
         showGigCity: input.showGigCity,
+        minGigMinutes: input.minGigMinutes,
         notifyEmail: input.notifyEmail,
         notifyWhatsapp: input.notifyWhatsapp,
         waitlistEnabled: input.waitlistEnabled,

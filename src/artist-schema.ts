@@ -15,6 +15,13 @@ const webLink = z.string().trim().max(2048).pipe(z.union([z.literal(""), z.httpU
 const bio = z.string().trim().max(5000).default("");
 export const maxPhotoBytes = 4 * 1024 * 1024;
 export const photoTypes = ["image/jpeg", "image/webp", "image/png"];
+export const minGigMinuteOptions = [30, 60, 90, 120, 150, 180, 240, 300, 360, 480] as const;
+
+const optionalMinGigMinutes = z.union([
+  z.literal(""),
+  z.null(),
+  z.coerce.number().int().min(30).max(720).refine((value) => value % 30 === 0),
+]).optional().transform((value) => (value === undefined || value === "" || value === null ? null : value));
 
 export const profileSchema = z.object({
   displayName,
@@ -31,6 +38,7 @@ export const profileSchema = z.object({
   spotify: webLink,
   website: webLink,
   showGigCity: z.enum(["0", "1"]).default("1").transform((value) => value === "1"),
+  minGigMinutes: optionalMinGigMinutes,
   notifyEmail: z.enum(["0", "1"]).default("1").transform((value) => value === "1"),
   notifyWhatsapp: z.enum(["0", "1"]).default("1").transform((value) => value === "1"),
   waitlistEnabled: z.enum(["0", "1"]).default("1").transform((value) => value === "1"),

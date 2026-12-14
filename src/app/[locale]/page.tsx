@@ -73,7 +73,7 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
         </div>
         <Record brand={t("brand")} />
       </main>
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-rule py-6 text-sm font-medium text-muted sm:py-8">
+      <footer className="flex items-center justify-center border-t border-rule py-6 text-center text-sm font-medium text-muted sm:py-8">
         <span>{t("copyright", { year: format.dateTime(new Date(), { year: "numeric" }) })}</span>
       </footer>
     </div>

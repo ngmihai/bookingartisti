@@ -432,3 +432,80 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
+
+.timeline-track {
+  position: relative;
+  height: .75rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--color-control);
+  border: 1px solid var(--color-rule);
+}
+
+.timeline-track[data-partial="true"] {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-control),
+    var(--color-control) 5px,
+    color-mix(in srgb, var(--color-rule) 75%, transparent) 5px,
+    color-mix(in srgb, var(--color-rule) 75%, transparent) 10px
+  );
+}
+
+.timeline-free {
+  position: absolute;
+  inset-block: 0;
+  background: var(--available-bg);
+  border-inline: 1px solid var(--available-line);
+}
+
+.timeline-selection {
+  position: absolute;
+  inset-block: 0;
+  background: var(--color-ink);
+  border-radius: 9999px;
+  transition: left .15s ease, width .15s ease, background-color .15s ease;
+}
+
+.timeline-selection[data-saved="true"] {
+  background: var(--color-accent);
+}
+
+.timeline-busy-swatch {
+  background-color: var(--color-control);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-control),
+    var(--color-control) 2px,
+    color-mix(in srgb, var(--color-rule) 85%, transparent) 2px,
+    color-mix(in srgb, var(--color-rule) 85%, transparent) 4px
+  );
+}
+
+.duration-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.25rem;
+  padding: .35rem .8rem;
+  font-size: .8125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-rule);
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+
+.duration-chip:hover {
+  border-color: var(--color-ink);
+  color: var(--color-ink);
+}
+
+.duration-chip[aria-pressed="true"] {
+  color: var(--color-paper);
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+}
