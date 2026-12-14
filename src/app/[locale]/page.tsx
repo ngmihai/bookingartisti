@@ -57,7 +57,7 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
               {t("myBookings")}
             </a>
           </div>
-          <div className="mt-4 flex justify-center lg:justify-start">
+          <div className="mt-4 flex justify-center md:hidden">
             <a
               href={getPathname({ locale, href: actor ? "/dashboard" : "/login" })}
               className="inline-flex min-h-11 items-center gap-2 rounded-full border border-rule bg-surface px-4 py-2 text-sm transition-colors hover:border-ink"
@@ -75,9 +75,6 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
       </main>
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-rule py-6 text-sm font-medium text-muted sm:py-8">
         <span>{t("copyright", { year: format.dateTime(new Date(), { year: "numeric" }) })}</span>
-        <a className="inline-flex min-h-11 items-center font-bold text-ink hover:underline" href={getPathname({ locale, href: actor ? "/dashboard" : "/login" })}>
-          {t(actor ? "dashboard" : "access")} <span aria-hidden="true">↗</span>
-        </a>
       </footer>
     </div>
   );

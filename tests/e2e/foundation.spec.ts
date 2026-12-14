@@ -45,17 +45,23 @@ test("OS theme default tracks system preference and Light/Dark toggles persist a
   await expect(root).toHaveClass(/dark/);
 });
 
-test("mobile Home shows artist sign-in above the fold without duplicate navigation CTAs", async ({ page }) => {
+test("Home shows a single artist sign-in CTA per viewport without duplicate navigation CTAs", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto("/");
   expect(await page.locator("html").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   expect(await page.locator("a:visible", { hasText: /^Artiști(\s*→)?$/ }).count()).toBe(1);
   expect(await page.locator("a:visible", { hasText: /^Rezervările mele$/ }).count()).toBe(1);
+  await expect(page.locator('a[href="/login"]:visible')).toHaveCount(1);
   const artistCta = page.getByRole("link", { name: /Ești artist\? Intră în cont/ });
   await expect(artistCta).toBeVisible();
   const box = await artistCta.boundingBox();
   expect(box).toBeTruthy();
   expect(box!.y + box!.height).toBeLessThanOrEqual(667);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator('a[href="/login"]:visible')).toHaveCount(1);
+  await expect(page.getByRole("banner").getByRole("link", { name: "Acces artiști" })).toBeVisible();
+  await expect(artistCta).toBeHidden();
 });
 
 for (const preference of ["system", "light", "dark", "storage denied"] as const) {
