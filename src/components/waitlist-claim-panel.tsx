@@ -129,15 +129,18 @@ export function WaitlistClaimPanel({ eventTypes }: { eventTypes: readonly EventT
             </label>
             <label className="field">
               {tb("city")}
-              <input name="locationCity" required minLength={2} maxLength={120} />
+              <input name="locationCity" required minLength={2} maxLength={120} autoComplete="off"
+                data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" />
             </label>
             <label className="field">
               {tb("venue")}
-              <input name="locationVenue" maxLength={200} />
+              <input name="locationVenue" maxLength={200} autoComplete="off"
+                data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" />
             </label>
             <label className="field">
               {tb("message")}
-              <textarea name="message" rows={2} maxLength={2000} />
+              <textarea name="message" rows={2} maxLength={2000}
+                data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" />
             </label>
             {errorKey && (
               <p role="alert" className="text-sm font-semibold text-accent">

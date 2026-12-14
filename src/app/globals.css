@@ -417,10 +417,15 @@ a.genre[aria-current="page"], .genre:has(:checked) {
 
 .field {
   min-width: 0;
-  display: grid;
-  gap: .45rem;
+  display: flex;
+  flex-direction: column;
+  align-self: start;
   font-size: .875rem;
   font-weight: 650;
+}
+
+.field > :is(input:not([type="hidden"]), textarea, select, .phone-group) {
+  margin-top: .45rem;
 }
 
 .field :is(input, textarea, select) {

@@ -11,10 +11,22 @@ import { normalizeEmailForMatch, normalizePhoneForMatch } from "../../src/server
 import { verifyTurnstile } from "../../src/server/booking/turnstile";
 
 describe("international phone normalization & country selector", () => {
-  test("defaults to Romania (+40) first", () => {
+  test("defaults to Romania (+40) first and includes all European countries", () => {
     expect(DEFAULT_PHONE_COUNTRY).toBe("RO");
     expect(PHONE_COUNTRIES[0]?.iso).toBe("RO");
     expect(PHONE_COUNTRIES[0]?.dialCode).toBe("+40");
+
+    const isos = PHONE_COUNTRIES.map((c) => c.iso);
+    expect(new Set(isos).size).toBe(isos.length);
+
+    const europeanIsos = [
+      "RO", "AL", "AD", "AT", "BY", "BE", "BA", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR",
+      "DE", "GR", "HU", "IS", "IE", "IT", "XK", "LV", "LI", "LT", "LU", "MT", "MD", "MC", "ME",
+      "NL", "MK", "NO", "PL", "PT", "SM", "RS", "SK", "SI", "ES", "SE", "CH", "TR", "UA", "GB", "VA",
+    ];
+    for (const iso of europeanIsos) {
+      expect(isos).toContain(iso);
+    }
   });
 
   test("normalizes Romanian and international formats to canonical E.164", () => {
@@ -34,6 +46,11 @@ describe("international phone normalization & country selector", () => {
     expect(splitPhoneForInput("+40745123456")).toEqual({ iso: "RO", national: "745123456" });
     expect(splitPhoneForInput("0037369123456")).toEqual({ iso: "MD", national: "69123456" });
     expect(splitPhoneForInput("+353 085 123 4567")).toEqual({ iso: "IE", national: "851234567" });
+    expect(splitPhoneForInput("+358 41 2345678")).toEqual({ iso: "FI", national: "412345678" });
+    expect(splitPhoneForInput("+386 31 234 567")).toEqual({ iso: "SI", national: "31234567" });
+    expect(splitPhoneForInput("+372 5123 4567")).toEqual({ iso: "EE", national: "51234567" });
+    expect(splitPhoneForInput("+356 9696 1234")).toEqual({ iso: "MT", national: "96961234" });
+    expect(splitPhoneForInput("+383 43 201 234")).toEqual({ iso: "XK", national: "43201234" });
     expect(splitPhoneForInput("+81312345678")).toEqual({ iso: "OTHER", national: "+81312345678" });
     expect(splitPhoneForInput("0745123456")).toEqual({ iso: "RO", national: "0745123456" });
   });

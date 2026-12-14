@@ -129,7 +129,8 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
                 <input name="displayName" defaultValue={profile.displayName} maxLength={100} required />
               </label>
               <label className="field">{t("city")}
-                <input name="baseCity" defaultValue={profile.baseCity ?? ""} maxLength={120} />
+                <input name="baseCity" defaultValue={profile.baseCity ?? ""} maxLength={120} autoComplete="off"
+                  data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" />
               </label>
             </div>
             <PhoneInput

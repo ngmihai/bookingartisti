@@ -224,6 +224,8 @@
     "email": "Adresă de e-mail",
     "phone": "Telefon",
     "countryCode": "Prefix țară",
+    "phoneGroupEurope": "Europa",
+    "phoneGroupOther": "Internațional",
     "eventType": "Tip eveniment",
     "city": "Orașul evenimentului",
     "venue": "Locație / sală (opțional)",

@@ -224,6 +224,8 @@
     "email": "Email address",
     "phone": "Phone number",
     "countryCode": "Country code",
+    "phoneGroupEurope": "Europe",
+    "phoneGroupOther": "International",
     "eventType": "Event type",
     "city": "Event city",
     "venue": "Venue / address (optional)",

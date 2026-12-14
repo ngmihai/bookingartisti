@@ -963,6 +963,11 @@ export function AvailabilityCalendar({
                     required
                     minLength={2}
                     maxLength={120}
+                    autoComplete="off"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-bwignore="true"
+                    data-form-type="other"
                     value={formValues.locationCity}
                     onChange={(event) => setFormValues((prev) => ({ ...prev, locationCity: event.target.value }))}
                   />
@@ -972,6 +977,11 @@ export function AvailabilityCalendar({
                 <input
                   name="locationVenue"
                   maxLength={200}
+                  autoComplete="off"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
                   value={formValues.locationVenue}
                   onChange={(event) => setFormValues((prev) => ({ ...prev, locationVenue: event.target.value }))}
                 />
@@ -1018,6 +1028,10 @@ export function AvailabilityCalendar({
                   name="message"
                   rows={2}
                   maxLength={2000}
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
                   value={formValues.message}
                   onChange={(event) => setFormValues((prev) => ({ ...prev, message: event.target.value }))}
                 />
