@@ -14,5 +14,11 @@ export function isLoopback(url: URL) {
 }
 
 export function localDemo() {
-  return process.env.ALLOW_DEMO_DATA === "true" && isLoopback(new URL(appOrigin()));
+  if (process.env.ALLOW_DEMO_DATA !== "true") return false;
+  if (!process.env.BETTER_AUTH_URL) return process.env.NODE_ENV !== "production";
+  try {
+    return isLoopback(new URL(appOrigin()));
+  } catch {
+    return false;
+  }
 }

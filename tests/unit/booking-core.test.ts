@@ -11,6 +11,7 @@ import {
 } from "../../src/server/booking/crypto";
 import { interpolateContract, renderContractPdf } from "../../src/server/booking/pdf";
 import { buildInquiryWhatsAppMessage, buildWhatsAppUrl } from "../../src/server/booking/whatsapp";
+import { localDemo } from "../../src/server/config";
 
 describe("booking crypto & signed download URLs", () => {
   test("sensitive fields encrypt and decrypt via AES-256-GCM and reject tampering", () => {
@@ -38,6 +39,30 @@ describe("booking crypto & signed download URLs", () => {
     expect(verifyContractDownload(id, signed.exp, signed.sig, now + 301_000)).toBe(false);
     expect(verifyContractDownload(crypto.randomUUID(), signed.exp, signed.sig, now + 1000)).toBe(false);
     expect(verifyContractDownload(id, signed.exp, `${signed.sig.slice(0, -1)}X`, now + 1000)).toBe(false);
+  });
+
+  test("localDemo handles missing BETTER_AUTH_URL in CI without throwing and stays false on non-loopback hosts", () => {
+    const prevDemo = process.env.ALLOW_DEMO_DATA;
+    const prevUrl = process.env.BETTER_AUTH_URL;
+    try {
+      process.env.ALLOW_DEMO_DATA = "true";
+      delete process.env.BETTER_AUTH_URL;
+      expect(localDemo()).toBe(true);
+
+      process.env.BETTER_AUTH_URL = "https://bookingartisti.com";
+      expect(localDemo()).toBe(false);
+
+      process.env.BETTER_AUTH_URL = "http://localhost:3000";
+      expect(localDemo()).toBe(true);
+
+      process.env.ALLOW_DEMO_DATA = "false";
+      expect(localDemo()).toBe(false);
+    } finally {
+      if (prevDemo === undefined) delete process.env.ALLOW_DEMO_DATA;
+      else process.env.ALLOW_DEMO_DATA = prevDemo;
+      if (prevUrl === undefined) delete process.env.BETTER_AUTH_URL;
+      else process.env.BETTER_AUTH_URL = prevUrl;
+    }
   });
 });
 
