@@ -427,12 +427,18 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   min-width: 0;
   min-height: 2.75rem;
   font-size: 1rem;
+  font-weight: 450;
   padding: .65rem .85rem;
   color: var(--color-ink);
   background: var(--color-input);
   border: 1px solid var(--color-outline);
   border-radius: .65rem;
   transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.field :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), select) {
+  height: 2.875rem;
+  line-height: 1.25;
 }
 
 .field :is(input, textarea, select):hover {
@@ -477,7 +483,7 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 2.75rem;
+  height: 2.875rem;
   min-width: 5.75rem;
   padding: .65rem 2.1rem .65rem .75rem;
   color: var(--color-ink);
@@ -511,7 +517,7 @@ a.genre[aria-current="page"], .genre:has(:checked) {
   pointer-events: none;
 }
 
-.phone-country select {
+.field .phone-country select {
   position: absolute;
   inset: 0;
   width: 100%;
