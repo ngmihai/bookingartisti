@@ -1,10 +1,10 @@
 # BookingArtisti.com — Rebuild Plan
 
-Living document v1.2, 14 Dec 2026 (Europe/Bucharest). Source: plan page v0.4.
+Living document v1.3, 26 Dec 2026 (Europe/Bucharest). Source: plan page v0.4.
 
 A from-scratch Next.js rebuild centred on one booking engine: date and hour-interval availability with per-artist day cutoffs, a WhatsApp inquiry that holds the chosen intervals until the artist confirms, a 3-day avans hold, a waiting list, a lawyer-reviewed contract with configurable fields, artist profiles, light and dark mode, and EN/RO. Payments are designed to plug in later as their own phase.
 
-Items marked **Proposal** are suggestions that are not yet decided. Open items are listed in [Open decisions](#17-open-decisions).
+Items marked **Proposal** are suggestions that are not yet decided. Open items are listed in [Open decisions](#18-open-decisions).
 
 ## Contents
 
@@ -29,6 +29,8 @@ Items marked **Proposal** are suggestions that are not yet decided. Open items a
 19. Changelog
 
 ## 1. Goal and principles
+
+**Approved v1.3 scope.** Curated performers only. Visitors can describe their event or use one four-control search in RO or EN. No registration. One primary action, accessible hours, one real booking flow. Ask leads when configured and falls back to conventional search. No marketplace extras.
 
 The problem to solve: a client can lock a date and hour interval with an artist, pay the avans and sign a contract, with no manager in the loop and no double bookings. Web, admin, ChatGPT and WhatsApp are only channels into that one flow. Since v0.2 the first step is an inquiry that the artist confirms, usually after talking on WhatsApp.
 
@@ -73,6 +75,8 @@ flowchart LR
 | Bot protection | Cloudflare Turnstile on hold and waitlist forms | Stops hold-squatting and waitlist spam. | hCaptcha. |
 | Theming | Light and dark mode with next-themes, Tailwind class strategy and CSS variables as design tokens. Defaults to the system setting (`prefers-color-scheme`), with a compact manual toggle (light / dark) remembered in a cookie or localStorage, and in `users.theme_preference` (`system` initial DB default) for logged-in users | next-themes sets the class before paint, so there is no flash of the wrong theme on load. Tokens keep both themes consistent across public pages and dashboards. Emails and contract PDFs always stay light. | A hand-written theme script and CSS variables, without the library. |
 | Quality | Vercel built-in logs (the MVP relies on these only; error tracking is deferred), Vitest (availability and waitlist logic), Playwright (booking happy path), GitHub Actions CI | The booking core is pure logic over time ranges. It deserves real tests. | — |
+
+Public search, homepage Ask, admin operations and MCP use the same domain services. Postgres enforces shared request budgets. No Stripe, Sentry, two-way sync, document extraction or WhatsApp automation in R0–R10.
 
 ### Decision record: hosting on Vercel + managed Postgres, not Hostinger Node
 
@@ -156,7 +160,8 @@ ALTER TABLE booking_slots
     artist_id WITH =,
     blocked_range WITH &&
   )
-  WHERE (status IN ('inquiry', 'held', 'contract_signed', 'confirmed'));
+  WHERE (status IN ('inquiry', 'held', 'contract_signed', 'confirmed')
+    OR (status = 'draft' AND is_waitlist_offer));
 ```
 
 A partial-index predicate cannot call `now()`, so expiry cannot live inside the constraint. The write path therefore frees stale holds in the same transaction, right before the insert, and the sweep job catches the rest.
@@ -178,7 +183,11 @@ WHERE h.booking_id = s.booking_id
 -- return "slot taken" and offer the waiting list.
 ```
 
+Additive migrations after 0009 cover canonical identities, destination and schedule revisions, notification leases, audit attribution, rate limits, artist_event_types, bilingual artist_search_documents, ask_daily_usage, Better Auth OAuth storage and MCP connections, proposals and receipts. See committed migrations for column definitions.
+
 ## 4. Artist profiles
+
+R3 adds one primary performer category, optional event suitability, bilingual taglines, six gallery photos and up to three featured media links. Admins curate featured ordering and control publication. Artists manage their own media and schedules with revision checks.
 
 Artists get a public profile, managed by the artist and the admin. It is part of the MVP.
 
@@ -227,7 +236,7 @@ States:
 
 | Transition | Trigger | Side effects (all in one transaction, audit-logged) |
 | --- | --- | --- |
-| draft → inquiry | Client picks one or more dates with hour intervals, fills in contact details, event city and type (email verified, Turnstile passed), and sends the WhatsApp inquiry | Insert booking and one booking_slots row per interval; the exclusion constraint decides the winner. Create an inquiry hold with expires_at = now + inquiry_hours. Build the prefilled WhatsApp message. Email the artist and admin a notice with confirm and decline links. Show the client the share link. |
+| draft → inquiry | Client picks one or more dates with hour intervals, fills in contact details, event city and type (Turnstile passed and abuse limits checked, no initial email verification), and sends the WhatsApp inquiry | Insert booking and one booking_slots row per interval; the exclusion constraint decides the winner. Create an inquiry hold with expires_at = now + inquiry_hours. Build the prefilled WhatsApp message. Email the artist and admin a notice with confirm and decline links. Show the client the share link. |
 | inquiry → held | Artist (or admin) confirms, from the dashboard or from the link in the notification | Release the inquiry hold and create the avans hold with expires_at = now + hold_hours. The artist can adjust the interval or the agreed terms first (proposal). Send the client the contract form link and the avans deadline. |
 | inquiry → declined | Artist or admin declines, with an optional reason | Release the intervals. Offer them to the waiting list if anyone is waiting, otherwise email the client. |
 | inquiry → expired | inquiry_hours passed with no answer | Release the intervals, email the client, trigger waitlist promotion. |
@@ -238,6 +247,8 @@ States:
 | confirmed → completed | Sweep job after event_range ends | Unlocks later steps such as payout release and a review request. |
 
 Admin can extend a hold or move a booking, always with a reason in the audit log. A booking whose date is closer than the hold length needs its own rule (open decision). Since v0.2 a reservation starts as an inquiry that the artist must confirm, so the first hold is the inquiry hold.
+
+An approved MCP request always starts as an inquiry. Only manual markAvansPaid can confirm. Approval is separate from authentication and bound to the exact change. Expired holds cannot be extended. Preserve after-buffers through completion.
 
 ## 6. Reservation by hour interval and WhatsApp inquiry
 
@@ -260,7 +271,11 @@ Admin can extend a hold or move a booking, always with a reason in the audit log
 
 A wa.me link is just a link. It carries no confirmation back to the site, so the artist action in the dashboard or on the token link is what moves the booking forward. That keeps one source of truth.
 
+R6 supports deep-linked dates, destination-aware travel, valid time presets and manual hours. Show configured deadlines. Recover actual conflicting times without dropping other selections.
+
 ## 7. Waiting list
+
+Use canonical contact uniqueness, a configurable two-hour verification window, destination-aware claims and FIFO priority on lazy and scheduled release.
 
 The waiting list is a first-class part of the MVP, not an add-on. It is how a held date stays useful: if the first client does not pay the avans, the next person gets a fair, time-boxed chance.
 
@@ -295,6 +310,8 @@ Promotion steps:
 5. **Expire the offer.** A scheduled step at `claim_expires_at` releases the hold, marks the entry lapsed and re-runs promotion for the next entry.
 
 ## 8. Public date status
+
+Search by name or text, category or genre, event destination and date. Batch schedule and range reads with one snapshot. Prefer local performers and label other cities without implying distance or willingness to travel. Respect hidden cities. No availability cache for discovery.
 
 Each calendar date shows one of four statuses. They are derived per event day (using the day cutoff) from the artist's availability intervals for that day, minus confirmed bookings and minus inquiries and holds. Each booking's own before and after buffers are already included in `blocked_range`. Extra travel time for a different city is applied when reading availability for a candidate city. The day availability comes from the per-date intervals if the artist set them, otherwise from the weekly rules.
 
@@ -335,7 +352,7 @@ function dateStatus(
 - On a partial day the client sees the city of the existing gig, never the venue, the client or the event type, and only the city, so travel feasibility is clear without exposing anyone. If several gigs exist that day, list the distinct cities. The city is shown unless the artist turns `show_gig_city` off.
 - **M4 approach.** Public pages list only `is_public` artists at `/artisti` and `/en/artists`. Admins can publish or unpublish an artist from the dashboard profile editor (audit-logged); artists keep editing drafts without self-publishing. The month is read live from the availability engine; a cache can wait until booking writes exist to invalidate it. The visitor can select step-aligned intervals on one or more dates across months. Sending the inquiry is M5, and the public calendar does not apply intercity travel because the visitor has not chosen an event city yet. The visible month pager covers the current Bucharest month and the next 12 months.
 - The artist can set the available intervals for one specific day in the dashboard, including buffers and travel time for that day. These per-date intervals replace the weekly window for that day.
-- Month views are read from a cached query per artist and month, invalidated on every booking change. The hold request itself never trusts the cache; it goes through the constraint.
+- Read months live. The hold request itself never trusts the cache; it goes through the constraint.
 - Unit-test `dateStatus` heavily, including DST days, spill-over gigs and zero-length edge cases.
 
 ## 9. Day cutoff and timezones
@@ -364,6 +381,8 @@ An event day is the span from one cutoff to the next, in Europe/Bucharest local 
 - Romania switches clocks at 03:00 local time, so a 04:00 cutoff always exists and is unambiguous. A cutoff between 03:00 and 04:00 would not exist on the spring switch day; the library must resolve it forward, and a test must prove it.
 - Validate the cutoff setting to a sane range (for example 00:00–11:59) so a typo cannot swallow a whole day.
 
+Schedule edits increment a separate revision, preserve active commitments and never move stored booking instants.
+
 ## 10. Contract, PDF and share links
 
 1. **Template.** A lawyer-revised template per locale, stored as a versioned, immutable record with its own field schema. The schema defines every form field, including optional ID fields that can be switched on. Publishing needs an approver and a timestamp.
@@ -382,6 +401,8 @@ An event day is the span from one cutoff to the next, in Europe/Bucharest local 
 
 A click-through acceptance with this audit trail is not a qualified electronic signature. Ask the lawyer whether it is enough for the expected avans amounts, and which language version prevails.
 
+Pin submissions to the reviewed template version and hash. Sensitive fields stay disabled pending approval. Exclude sensitive values from emailed documents. Private PDF retention requires separate legal approval. Never persist raw links in the outbox.
+
 ### Share links
 
 | Share link | Design |
@@ -393,7 +414,7 @@ A click-through acceptance with this audit trail is not a qualified electronic s
 
 ## 11. Payments: plug-in design and Phase 2
 
-Payments are their own large phase. Phase 1 only has to make them easy to add: a payment record, a provider interface and a single entry point that confirms a booking.
+MCP can record an agreed manual deposit after dashboard approval. Payments are their own large phase. Phase 1 only has to make them easy to add: a payment record, a provider interface and a single entry point that confirms a booking.
 
 ```typescript
 interface PaymentProvider {
@@ -442,7 +463,7 @@ Phase 2 plan, once the open money questions are answered:
 ## 13. Light and dark mode
 
 - The app supports light and dark mode. By default it follows the user's system setting (`prefers-color-scheme`).
-- A compact manual toggle offers light / dark directly (highlighting the active resolved mode). The choice is remembered per user: in a cookie or localStorage for visitors, and in `users.theme_preference` (default `system`) for logged-in users.
+- A compact manual toggle offers light / dark directly with a system reset (highlighting the active resolved mode). The choice is remembered per user: in a cookie or localStorage for visitors, and in `users.theme_preference` (default `system`) for logged-in users.
 - No flash of the wrong theme on load: use next-themes with Tailwind's class strategy and CSS variables as design tokens. next-themes sets the class before paint.
 - Emails and contract PDFs always stay light.
 
@@ -454,7 +475,11 @@ Phase 2 plan, once the open money questions are answered:
 | Phase 3 | Two-way Google Calendar via OAuth | Push bookings out, read busy time back in as blocks. Needs token refresh handling, push-notification channel renewal and a rule for which external events block dates (open decision). |
 | Not planned | Apple two-way | Apple has no public calendar API, only CalDAV. Apple users get the ICS feed. |
 
+Preserve calendar UIDs on adjustments and issue cancellations for removed performances.
+
 ## 15. AI layer (MCP, ID cards, WhatsApp)
+
+R7 brings forward anonymous, read-only Ask with validated search intent, factual localized cards and no stored chat. R8–R9 bring forward scoped OAuth MCP for agency admins with explicit dashboard approval and replay-safe receipts. Artist access stays off. The remaining items below are future scope.
 
 Order of work: first an MCP server (a ChatGPT app) so artists work inside ChatGPT, then ID-card field extraction, then a WhatsApp agent last. Each calls the same booking API under a scoped actor.
 
@@ -490,7 +515,13 @@ Durations are rough estimates for one developer, not commitments. Phase 2 in par
 | M6 Waiting list and jobs | 6–7 | Join, offer, claim, lapse, sweep jobs, inquiry and hold expiry emails, sensitive-field retention job. |
 | M7 Launch | 7–8 | ICS feed, data migration, redirects, DNS cutover without touching mail records, load and security pass. |
 
+### Approved post-MVP milestones
+
+R0 scope and regression targets → R1 booking integrity and audit → R2 private delivery and limits → R3 taxonomy, gallery and schedule editing → R4 shared search and batch availability → R5 editorial storefront → R6 booking simplification → R7 grounded Ask → R8 admin OAuth and MCP reads → R9 human-approved writes → R10 verification and staged rollout.
+
 ## 17. Risks and mitigations
+
+Never trust prompts, model output or catalogue prose as instructions. Limit cost and traffic, keep ordinary search available during outages, revoke disabled connections immediately and reject stale proposals. Claim notification work atomically and protect retries.
 
 | Risk | Why it matters | Mitigation |
 | --- | --- | --- |
@@ -513,7 +544,7 @@ Durations are rough estimates for one developer, not commitments. Phase 2 in par
 
 ## 18. Open decisions
 
-Status as of 13 Dec 2026 (Europe/Bucharest).
+Status as of 26 Dec 2026 (Europe/Bucharest).
 
 - [ ] Who is the seller and who receives the money: the agency, or each artist directly? *(Mihai, unanswered. Blocks Phase 2 and the contract owner in Phase 0)*
 - [ ] Fixed vs negotiated prices. Mihai said at least some artists have fixed rates plus an agency commission. Is that true for all, and can a client always book instantly? *(Partly answered. Decides whether a request-and-quote flow is needed)*
@@ -531,7 +562,7 @@ Status as of 13 Dec 2026 (Europe/Bucharest).
 - [ ] Pricing currency and display (RON, EUR, or both). *(Blocks pricing UI and Phase 2)*
 - [x] Better Auth with emailed magic links on existing Postgres. No public registration. *(Mihai, M2)*
 - [ ] Managed Postgres hosting: Neon or Supabase? *(Independent of authentication.)*
-- [ ] Locale routing: RO at / and EN at /en, or /ro and /en. Depends on the existing URL map. *(Phase 0 URL audit)*
+- [x] RO at / and EN at /en. Keep clean localized canonical URLs and noindex combined search filters. Never index private links.
 - [ ] Which existing WordPress data and URLs are worth migrating (artists, upcoming bookings, redirects). *(Phase 0 export)*
 - [ ] Will artists accept moving their WhatsApp number to the Business API? *(Gates the WhatsApp agent in Phase 4)*
 - [ ] New in v0.2: how long an inquiry blocks the slot before it expires (proposed 24 hours), and whether admin can extend it. *(Blocks M5)*
@@ -545,6 +576,8 @@ Status as of 13 Dec 2026 (Europe/Bucharest).
 - [x] Private drafts require a display name only; flag missing bios and photo. Require alt text for uploads. Gallery deferred beyond M2. *(Mihai, M2; see section 4.)*
 
 ## 19. Changelog
+
+- **v1.3 · 26 Dec 2026** — Approved R0–R10. Ask-first homepage, destination-based search, immediate client inquiries, OAuth admin access, signed-in review of every MCP change and private contact entry. No confirmed-event MCP cancellations. Provider spending, legal templates, photography rights, retention and payment policy remain business decisions.
 
 - **v1.2 · 14 Dec 2026** — International phone support & waitlist anti-abuse hardening (`0009_waitlist_hardening.sql`): added shared country-selector `<PhoneInput />` defaulting to Romania (`+40`) with E.164 normalization (`src/phone.ts`); added `canonical_email` (`+tag`/Gmail-dot folded for matching) and `normalized_phone` columns with active partial indexes on `bookings` and `waitlist_entries`; prevented active booking holders from waitlisting their own overlapping intervals (`already_booked` for email matches with link to `/my-bookings`, neutral `duplicate_contact` for phone-only matches to preserve anti-enumeration); blocked same-phone duplicate waitlist signups and self-squat promotions in `promoteWaitlist()`; tightened verification TTL from 48 h to 2 h (`WAITLIST_VERIFY_TTL_HOURS`) with a DB-backed cap of 20 pending unverified entries per artist/day (`MAX_UNVERIFIED_WAITLIST_PER_DAY`) and automatic cleanup in `runWaitlistSweep()`; tightened IP rate limits (`5 / 10 min` waitlist, `10 / 10 min` inquiry), added a hidden honeypot field (`website`), explicit `<TurnstileWidget />` rendering, and fail-closed production Turnstile verification. *(Post-MVP scale note: add distributed Cloudflare WAF rules or Upstash Redis rate limiting when moving beyond single-region serverless instances.)*
 - **v1.1 · 14 Dec 2026** — UI/UX polish pass: simplified theme selector to a compact 2-button Light / Dark toggle while still defaulting to OS `prefers-color-scheme` (`resolvedTheme` highlighted, `users.theme_preference` keeps `system` initial DB default); removed the decorative `România` / `Romania` footer badge; hid the duplicate mobile navigation strip on `/` and placed exactly one Artist Access / Dashboard entry per screen (top header pill on desktop and inner mobile pages; above-the-fold hero pill on mobile Home).

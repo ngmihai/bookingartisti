@@ -131,3 +131,7 @@ GRANT SELECT, INSERT ON TABLE audit_log TO app_runtime;
   - Client booking share link: rotate immediately in `/dashboard/rezervari/<bookingId>`.
   - Cron secret: rotate `CRON_SECRET` in Vercel Environment Variables and redeploy.
 - **Rollback:** Promote the previous known-good deployment instantly in Vercel -> Deployments. Database migrations are additive; never edit or drop an applied migration.
+
+## Post-MVP revision
+
+Roll out discovery first. Enable AI_ASK_ENABLED, MCP_ENABLED and MCP_WRITES_ENABLED independently after preview validation. Keep artist MCP and confirmed cancellations disabled. Disable the affected flag first on incident. Retain all bookings and audit history.

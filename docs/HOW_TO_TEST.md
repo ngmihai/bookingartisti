@@ -303,3 +303,7 @@ npx playwright test --ui
   - Make sure Mailpit is running on `http://127.0.0.1:8025` and `MAILPIT_URL=http://127.0.0.1:8025` is set in `.env` (with `RESEND_API_KEY=` left blank locally).
 - **Testing real cloud integrations (Staging / Vercel / Resend / Turnstile / Apple & Google Calendar):**
   - Follow Section 2B of [docs/RUNBOOK.md](RUNBOOK.md).
+
+## Post-MVP revision
+
+Regression targets include 320/360/375/390/768/1024/1440px, both locales and themes, keyboard-only and 200% zoom. Ask five inexperienced visitors to identify each primary action in three seconds and send an inquiry unaided. Require four successes and universal understanding that no payment or confirmation occurred.

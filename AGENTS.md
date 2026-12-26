@@ -4,7 +4,7 @@ Standing rules for any coding agent working in this repository. **Read `docs/PLA
 
 ## Project
 
-A booking site for an artist booking agency in Romania. A client picks an artist, a date and hour intervals and sends a WhatsApp inquiry. The artist confirms, the client signs a contract and pays an avans (deposit). The current task is the **Phase 1 MVP** only.
+A booking site for an artist booking agency in Romania. A client picks an artist, a date and hour intervals and sends a WhatsApp inquiry. The artist confirms, the client signs a contract and pays an avans (deposit). Phase 1 is the baseline. The approved post-MVP scope is R0–R10 in docs/PLAN.md. Keep the catalogue exclusively for curated music and stage performers.
 
 ## Stack and conventions
 
@@ -35,9 +35,17 @@ A booking site for an artist booking agency in Romania. A client picks an artist
 
 - **No Stripe** or any payment integration. The avans is marked paid manually through `markAvansPaid()`.
 - **No Sentry** or other error-tracking service. Rely on Vercel's built-in logs. The audit log stays, because it is booking data.
-- **No AI features** and **no WhatsApp Business API**. WhatsApp is only a prefilled `wa.me` link. The artist confirms in the dashboard or through a one-time link in the email notice.
+- AI is limited to anonymous read-only artist discovery and authenticated agency MCP. No identity extraction, autonomous actions or WhatsApp Business API. WhatsApp is only a prefilled `wa.me` link. The artist confirms in the dashboard or through a one-time link in the email notice.
 - **No two-way calendar sync.** Only the outbound ICS feed per artist.
 - Do not add integrations, libraries or abstractions that the current milestone does not need. If something seems missing, ask.
+
+## Discovery and operations
+
+- Use one URL-driven search, one availability projection and one server-side booking engine. No client accounts required for discovery or inquiries. Verify email for waitlist and private access.
+- Use warm RO/EN copy, one primary action, large targets, keyboard access and realistic deadlines. Validate gallery media and publication. Test phone through desktop layouts.
+- Keep provider calls feature-gated and bounded by shared abuse limits and a spend ceiling. Never log prompts or send client records, contacts, private URLs or contract values to models. Use explicit AI-safe projections.
+- MCP uses scoped OAuth, initially admin only. Every write needs an independent signed-in dashboard review, payload-bound approval, idempotency key and delegated audit. Enter client contacts only in the dashboard. No MCP confirmed cancellations until policy approval.
+- Audit business mutations transactionally with sanitized changes. Persist only token hashes, including in notification workflows. Test batch parity, grounding, permission isolation and approval replay.
 
 ## Security and GDPR
 
@@ -58,7 +66,7 @@ A booking site for an artist booking agency in Romania. A client picks an artist
 
 ## Working style
 
-- Work milestone by milestone (M1–M7 in PLAN.md section 16). Commit per milestone with a clear message.
+- Work milestone by milestone (M1–M7 and R0–R10 in PLAN.md section 16). Commit per milestone with a clear message.
 - Open decisions in PLAN.md are not yours to settle. Use the proposal noted there as a configurable default, keep it easy to change, and list the assumption in your report.
 - When something in PLAN.md is ambiguous or contradicts the code, stop and ask.
 
