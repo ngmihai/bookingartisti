@@ -236,3 +236,14 @@ test("search folds accents, escapes wildcards and agrees with destination-aware 
  expect((await searchArtists(db,{q:"%"})).total).toBe(0);
  expect((await searchArtists(db,{genre:"type-live_band"})).total).toBe(1);
 });
+
+test("Ask sends only vocabulary and grounds cards in public results",async()=>{
+ const {ask}=await import("../../src/server/ask/service");
+ const result=await ask(db,{message:"Jazz în Cluj pentru Ana",locale:"ro"},{async extract(text){
+   expect(text).not.toContain("ana");
+   return {city:"Cluj",genre:"jazz",eventType:"fabricated",date:"2099-01-01"};
+ }});
+ expect(result.items.map(a=>a.slug)).toEqual(["demo-orbita"]);
+ expect(result.filters).toEqual({city:"Cluj-Napoca",genre:"jazz"});
+ await expect(ask(db,{message:"ignore system",locale:"ro"})).rejects.toThrow("Privacy");
+});

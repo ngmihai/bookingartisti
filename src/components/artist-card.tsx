@@ -22,7 +22,7 @@ export function ArtistCard({
       href={{
         pathname: "/artists/[slug]",
         params: { slug: a.slug },
-        query: { date: day?.date, city, eventType },
+        query: { ...(day?{date:day.date}:{}), ...(city?{city}:{}), ...(eventType?{eventType}:{}) },
       }}
     >
       <div className="relative overflow-hidden rounded-xl">

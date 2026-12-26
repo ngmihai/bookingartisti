@@ -3,6 +3,12 @@ import { localDateAt } from "../../src/server/booking/event-day";
 
 test("search stays bilingual and fits small screens", async ({ page }) => {
   await page.goto("/");
+  if(process.env.ASK_DEMO==="true"){
+    await page.getByRole("button",{name:"Nuntă",exact:true}).click();
+    await page.getByRole("button",{name:/Recomandă-mi artiști/}).click();
+    await expect(page.getByText(/Iată câțiva/)).toBeVisible();
+    await page.getByRole("button",{name:"Caută după nume sau dată"}).click();
+  }
   for (const width of [320, 375, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(width)).toBe(

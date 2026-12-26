@@ -500,5 +500,29 @@
     "invalid": "Verifică localitatea și alege o dată în următoarele 12 luni.",
     "gig": "Cântă și în {city}",
     "busy": "Căutăm…"
+  },
+  "Ask": {
+    "label": "Spune-mi pe scurt despre evenimentul tău.",
+    "placeholder": "Caut o formație pentru o nuntă în Cluj…",
+    "privacy": "Lasă deoparte numele și datele de contact. Căutarea cu AI nu trimite cereri.",
+    "go": "Recomandă-mi artiști",
+    "search": "Caută după nume sau dată",
+    "back": "Descrie evenimentul",
+    "failed": "Nu pot face recomandări acum. Poți căuta mai jos.",
+    "matches": "Iată câțiva artiști de explorat. Alege data ca să vezi cine e liber.",
+    "dated": "Am verificat programul pentru {date}. Alege un artist ca să vezi orele.",
+    "empty": "Nu am găsit o potrivire. Încearcă alt stil sau caută după nume.",
+    "closed": "Nu am găsit ore libere pe {date}. Încearcă altă dată.",
+    "date": "Alege o dată",
+    "bucharest": "În București",
+    "wedding": "Nuntă",
+    "party": "Petrecere privată",
+    "baptism": "Botez",
+    "corporate": "Corporate",
+    "weddingPrompt": "Caut o formație pentru o nuntă în Cluj.",
+    "partyPrompt": "Caut un DJ pentru o petrecere privată.",
+    "baptismPrompt": "Cine poate cânta la un botez în București?",
+    "corporatePrompt": "Caut jazz pentru o petrecere corporate.",
+    "challenge": "Confirmă că ești o persoană, apoi încearcă din nou."
   }
 }

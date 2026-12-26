@@ -296,7 +296,7 @@ export function AvailabilityCalendar({
     });
   }
 
-  const monthLink = (target: string) => ({ pathname: "/artists/[slug]", params: { slug }, query: { month: target,city:initialCity,eventType:initialEvent } }) as const;
+  const monthLink = (target: string) => ({ pathname: "/artists/[slug]", params: { slug }, query: { month: target,...(initialCity?{city:initialCity}:{}),...(initialEvent?{eventType:initialEvent}:{}) } }) as const;
   const openWaitlistWindows = open?.openWindows ?? [];
   const showWaitlistPanel = Boolean(
     open

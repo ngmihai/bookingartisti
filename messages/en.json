@@ -500,5 +500,29 @@
     "invalid": "Check the location and choose a date in the next 12 months.",
     "gig": "Also playing in {city}",
     "busy": "Searching…"
+  },
+  "Ask": {
+    "label": "Tell me a little about your event.",
+    "placeholder": "I’d like a band for a wedding in Cluj…",
+    "privacy": "Leave out names and contact details. AI search won’t send a booking request.",
+    "go": "Suggest artists",
+    "search": "Search by name or date",
+    "back": "Describe your event",
+    "failed": "I can’t make suggestions right now. Try the search below.",
+    "matches": "Here are some artists to explore. Pick a date to check who’s free.",
+    "dated": "I checked the schedules for {date}. Choose an artist to see the hours.",
+    "empty": "No matches yet. Try another style or search by name.",
+    "closed": "No free hours on {date}. Try another date.",
+    "date": "Pick a date",
+    "bucharest": "In Bucharest",
+    "wedding": "Wedding",
+    "party": "Private party",
+    "baptism": "Christening",
+    "corporate": "Corporate",
+    "weddingPrompt": "I’d like a live band for a wedding in Cluj.",
+    "partyPrompt": "I need a DJ for a private party.",
+    "baptismPrompt": "Who could play at a christening in Bucharest?",
+    "corporatePrompt": "I’m looking for jazz for a corporate event.",
+    "challenge": "Complete the check, then try again."
   }
 }

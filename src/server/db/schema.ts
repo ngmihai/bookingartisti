@@ -439,3 +439,7 @@ export const artistSearchDocuments = pgTable("artist_search_documents", {
   index("search_city").on(t.locale,t.normalizedCity),
   index("search_name").on(t.locale,t.normalizedName.op("text_pattern_ops")),
 ]);
+
+export const askDailyUsage = pgTable("ask_daily_usage", {
+  day:date().primaryKey(),calls:integer().notNull(),reservedCents:integer("reserved_cents").notNull(),
+});
