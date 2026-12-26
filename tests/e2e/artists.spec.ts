@@ -1,3 +1,4 @@
+import {checkAgency} from "./agency-flow";
 import { randomUUID } from "node:crypto";
 import { access, rm } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -64,6 +65,7 @@ test("invite, private draft, image, account theme and artist isolation", async (
     await page.reload();
     await requestLink(adminEmail);
     await followEmail(adminEmail, page);
+    if(process.env.TEST_AGENCY==="true")await checkAgency(page,request);
     await page.getByLabel("Display name").fill("Studio Demo");
     await page.getByLabel("Email address").fill(email);
     await page.getByLabel("Profile slug").fill(slug);
@@ -164,6 +166,7 @@ test("invite, private draft, image, account theme and artist isolation", async (
         if (/^[a-f0-9-]{36}\.webp$/.test(row.storage_key)) await rm(`.local-media/${row.storage_key}`, { force: true });
       }
     }
+    if(process.env.TEST_AGENCY==="true")await sql`delete from mcp_connections where user_id in (select id from users where email=${adminEmail})`;
     await sql`DELETE FROM users WHERE email IN (${email}, ${adminEmail})`;
     await sql.end();
   }

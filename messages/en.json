@@ -524,5 +524,14 @@
     "baptismPrompt": "Who could play at a christening in Bucharest?",
     "corporatePrompt": "I’m looking for jazz for a corporate event.",
     "challenge": "Complete the check, then try again."
+  },
+  "Agency": {
+    "title": "AI connections",
+    "consent": "Allow {client} to read schedules and bookings without client contact details?",
+    "proposals": "The app can propose changes. You approve each change here separately.",
+    "allow": "Allow access",
+    "deny": "Deny",
+    "revoke": "Revoke access",
+    "failed": "This request is no longer valid. Try again."
   }
 }

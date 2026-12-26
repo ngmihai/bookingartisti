@@ -524,5 +524,14 @@
     "baptismPrompt": "Cine poate cânta la un botez în București?",
     "corporatePrompt": "Caut jazz pentru o petrecere corporate.",
     "challenge": "Confirmă că ești o persoană, apoi încearcă din nou."
+  },
+  "Agency": {
+    "title": "Conexiuni AI",
+    "consent": "Permiți aplicației {client} să consulte programul și rezervările fără datele de contact ale clienților?",
+    "proposals": "Aplicația poate propune modificări. Aprobi fiecare schimbare aici, separat.",
+    "allow": "Permite accesul",
+    "deny": "Refuză",
+    "revoke": "Revocă accesul",
+    "failed": "Cererea nu mai este valabilă. Încearcă din nou."
   }
 }

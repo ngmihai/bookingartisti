@@ -16,6 +16,7 @@ test("search stays bilingual and fits small screens", async ({ page }) => {
     );
   }
   const date = localDateAt(Date.now()).add({ days: 10 }).toString();
+  await page.locator('[name="genre"]').selectOption("");
   await page.locator('[name="q"]').fill("Orbíta");
   await page.locator('[name="city"]').fill("Cluj");
   await page.locator('[name="date"]').fill(date);

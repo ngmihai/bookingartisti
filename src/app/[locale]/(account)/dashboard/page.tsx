@@ -1,3 +1,4 @@
+import {mcpEnabled} from "@/server/mcp/config";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -20,10 +21,12 @@ export default async function Dashboard() {
     return redirect({ locale, href: { pathname: "/dashboard/[id]", params: { id: own.id } } });
   }
   const t = await getTranslations("Portal");
+  const agency=await getTranslations("Agency");
   const roster = await listArtists(db, actor);
   return (
     <>
       <h1>{t("roster")}<span className="text-accent">.</span></h1>
+      {mcpEnabled()&&<Link href="/dashboard/agency" className="text-link inline-flex min-h-11 items-center">{agency("title")}</Link>}
       <div className="workspace mt-10">
         <InviteForm />
         <section className="min-w-0">

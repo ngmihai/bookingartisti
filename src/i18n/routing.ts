@@ -10,6 +10,7 @@ export const routing = defineRouting({
     "/login": "/login",
     "/verify": "/verify",
     "/dashboard": "/dashboard",
+    "/dashboard/agency": "/dashboard/agency",
     "/dashboard/[id]": "/dashboard/[id]",
     "/dashboard/bookings": { ro: "/dashboard/rezervari", en: "/dashboard/bookings" },
     "/dashboard/bookings/[id]": { ro: "/dashboard/rezervari/[id]", en: "/dashboard/bookings/[id]" },

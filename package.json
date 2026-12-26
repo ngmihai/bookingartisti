@@ -15,6 +15,7 @@
     "test": "vitest run tests/unit",
     "test:db": "node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run tests/db --no-file-parallelism",
     "test:e2e": "playwright test",
+    "agency:register": "node --env-file-if-exists=.env --import tsx scripts/register-agency.ts",
     "admin:create": "node --env-file-if-exists=.env --import tsx scripts/create-admin.ts",
     "import:wp": "node --env-file-if-exists=.env --import tsx scripts/import-wordpress.ts",
     "db:generate": "drizzle-kit generate",
@@ -24,8 +25,11 @@
     "db:seed": "node --env-file-if-exists=.env --import tsx scripts/seed.ts"
   },
   "dependencies": {
+    "@better-auth/core": "1.7.30",
+    "@better-auth/oauth-provider": "1.7.30",
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@js-temporal/polyfill": "^0.5.1",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@react-email/render": "^2.3.2",
     "@react-pdf/renderer": "^4.9.2",
     "@vercel/blob": "^2.9.0",

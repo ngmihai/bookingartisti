@@ -1,3 +1,14 @@
+import { oauthProvider } from "@better-auth/oauth-provider";
+import { mcpEnabled, resource, scopes } from "./mcp/config";
+import {
+  oauthClient,
+  oauthAccessToken,
+  oauthRefreshToken,
+  oauthConsent,
+  oauthResource,
+  oauthClientResource,
+  oauthClientAssertion,
+} from "./db/schema";
 import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { getSessionCookie } from "better-auth/cookies";
@@ -12,7 +23,7 @@ import { getDb } from "./db";
 import { accounts, sessions, users, verifications } from "./db/schema";
 import { deliverLink, linkMinutes } from "./email";
 
-// Only server actions invoke this API; there is no public auth catch-all,
+// Auth routes allow only specific OAuth endpoints. No public auth catch-all,
 // registration endpoint or GET route that can consume an email link.
 function buildAuth() {
   const secret = process.env.BETTER_AUTH_SECRET;
@@ -31,7 +42,19 @@ function buildAuth() {
     database: drizzleAdapter(getDb(), {
       provider: "pg",
       transaction: true,
-      schema: { user: users, account: accounts, session: sessions, verification: verifications },
+      schema: {
+        user: users,
+        account: accounts,
+        session: sessions,
+        verification: verifications,
+        oauthClient,
+        oauthAccessToken,
+        oauthRefreshToken,
+        oauthConsent,
+        oauthResource,
+        oauthClientResource,
+        oauthClientAssertion,
+      },
     }),
     plugins: [
       magicLink({
@@ -41,6 +64,23 @@ function buildAuth() {
         sendMagicLink: ({ email, token, metadata }) =>
           deliverLink(email, token, metadata?.locale === "en" ? "en" : "ro", metadata?.invite === true),
       }),
+      ...(mcpEnabled()
+        ? [
+            oauthProvider({
+              loginPage: "/login",
+              consentPage: "/dashboard/agency",
+              disableJwtPlugin: true,
+              scopes,
+              resources: [resource()],
+              accessTokenExpiresIn: 900,
+              refreshTokenExpiresIn: 604800,
+              grantTypes: ["authorization_code", "refresh_token"],
+              storeTokens: "hashed",
+              allowDynamicClientRegistration: false,
+              validateRedirectUri: (uri, registered) => registered.includes(uri),
+            }),
+          ]
+        : []),
       nextCookies(),
     ],
   });
@@ -48,7 +88,7 @@ function buildAuth() {
 
 let instance: ReturnType<typeof buildAuth> | undefined;
 export function auth() {
-  return instance ??= buildAuth();
+  return (instance ??= buildAuth());
 }
 
 export const getActor = cache(async () => {
@@ -57,11 +97,14 @@ export const getActor = cache(async () => {
   try {
     const session = await auth().api.getSession({ headers: requestHeaders });
     if (!session) return null;
-    const [actor] = await getDb().select({
-      id: users.id, role: users.role, themePreference: users.themePreference,
-    }).from(users).where(and(
-      eq(users.id, session.user.id), eq(users.status, "active"), eq(users.emailVerified, true),
-    ));
+    const [actor] = await getDb()
+      .select({
+        id: users.id,
+        role: users.role,
+        themePreference: users.themePreference,
+      })
+      .from(users)
+      .where(and(eq(users.id, session.user.id), eq(users.status, "active"), eq(users.emailVerified, true)));
     return actor ?? null;
   } catch {
     return null;
@@ -71,14 +114,22 @@ export const getActor = cache(async () => {
 export async function sendAccessLink(email: string, locale: Locale, invite = false) {
   const db = getDb();
   // Reserve the delivery window atomically, including across server instances.
-  const [user] = await db.update(users).set({ lastLinkSentAt: sql`now()` }).where(and(
-    eq(users.email, email), eq(users.status, "active"),
-    or(isNull(users.lastLinkSentAt), lt(users.lastLinkSentAt, sql`now() - interval '1 minute'`)),
-  )).returning({ id: users.id });
+  const [user] = await db
+    .update(users)
+    .set({ lastLinkSentAt: sql`now()` })
+    .where(
+      and(
+        eq(users.email, email),
+        eq(users.status, "active"),
+        or(isNull(users.lastLinkSentAt), lt(users.lastLinkSentAt, sql`now() - interval '1 minute'`)),
+      ),
+    )
+    .returning({ id: users.id });
   if (!user) return "notSent";
   try {
     await auth().api.signInMagicLink({
-      headers: await headers(), body: { email, metadata: { invite, locale } },
+      headers: await headers(),
+      body: { email, metadata: { invite, locale } },
     });
     return "sent";
   } catch {

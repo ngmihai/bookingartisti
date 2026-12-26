@@ -443,3 +443,130 @@ export const artistSearchDocuments = pgTable("artist_search_documents", {
 export const askDailyUsage = pgTable("ask_daily_usage", {
   day:date().primaryKey(),calls:integer().notNull(),reservedCents:integer("reserved_cents").notNull(),
 });
+
+export const oauthClient = pgTable("oauth_client", {
+  id: id(),
+  clientId: text().notNull().unique(),
+  clientSecret: text(),
+  clientDiscoveryId: text(),
+  disabled: boolean(),
+  skipConsent: boolean(),
+  enableEndSession: boolean(),
+  subjectType: text(),
+  scopes: text().array(),
+  clientCredentialsScopes: text().array(),
+  userId: uuid().references(()=>users.id,{onDelete:"cascade"}),
+  createdAt: instant(),
+  updatedAt: instant(),
+  name: text(),
+  uri: text(),
+  icon: text(),
+  contacts: text().array(),
+  tos: text(),
+  policy: text(),
+  softwareId: text(),
+  softwareVersion: text(),
+  softwareStatement: text(),
+  redirectUris: text().array().notNull(),
+  postLogoutRedirectUris: text().array(),
+  backchannelLogoutUri: text(),
+  backchannelLogoutSessionRequired: boolean(),
+  tokenEndpointAuthMethod: text(),
+  applicationType: text(),
+  jwks: text(),
+  jwksUri: text(),
+  grantTypes: text().array(),
+  responseTypes: text().array(),
+  requirePKCE: boolean(),
+  dpopBoundAccessTokens: boolean(),
+  referenceId: text(),
+  metadata: jsonb(),
+},t=>[index("oauth_client_user_id").on(t.userId)]);
+
+export const oauthResource = pgTable("oauth_resource", {
+  id: id(),
+  identifier: text().notNull().unique(),
+  name: text().notNull(),
+  accessTokenTtl: integer(),
+  refreshTokenTtl: integer(),
+  signingAlgorithm: text(),
+  signingKeyId: text(),
+  allowedScopes: text().array(),
+  customClaims: jsonb(),
+  dpopBoundAccessTokensRequired: boolean(),
+  disabled: boolean(),
+  createdAt: instant(),
+  updatedAt: instant(),
+  policyVersion: integer(),
+  metadata: jsonb(),
+});
+
+export const oauthClientResource = pgTable("oauth_client_resource", {
+  id: id(),
+  clientId: text().references(()=>oauthClient.clientId,{onDelete:"cascade"}).notNull(),
+  resourceId: text().references(()=>oauthResource.identifier,{onDelete:"cascade"}).notNull(),
+  metadata: jsonb(),
+  createdAt: instant(),
+},t=>[index("oauth_client_resource_client_id").on(t.clientId),index("oauth_client_resource_resource_id").on(t.resourceId)]);
+
+export const oauthRefreshToken = pgTable("oauth_refresh_token", {
+  id: id(),
+  token: text().notNull().unique(),
+  clientId: text().references(()=>oauthClient.clientId,{onDelete:"cascade"}).notNull(),
+  sessionId: uuid().references(()=>sessions.id,{onDelete:"set null"}),
+  userId: uuid().references(()=>users.id,{onDelete:"cascade"}).notNull(),
+  referenceId: text(),
+  authorizationCodeId: text(),
+  resources: text().array(),
+  requestedUserInfoClaims: text().array(),
+  expiresAt: instant(),
+  createdAt: instant(),
+  revoked: instant(),
+  rotatedAt: instant(),
+  rotationReplayResponse: text(),
+  rotationReplayExpiresAt: instant(),
+  authTime: instant(),
+  confirmation: jsonb(),
+  scopes: text().array().notNull(),
+},t=>[index("oauth_refresh_token_client_id").on(t.clientId),index("oauth_refresh_token_session_id").on(t.sessionId),index("oauth_refresh_token_user_id").on(t.userId),index("oauth_refresh_token_authorization_code_id").on(t.authorizationCodeId)]);
+
+export const oauthAccessToken = pgTable("oauth_access_token", {
+  id: id(),
+  token: text().unique(),
+  clientId: text().references(()=>oauthClient.clientId,{onDelete:"cascade"}).notNull(),
+  sessionId: uuid().references(()=>sessions.id,{onDelete:"set null"}),
+  userId: uuid().references(()=>users.id,{onDelete:"cascade"}),
+  referenceId: text(),
+  authorizationCodeId: text(),
+  resources: text().array(),
+  requestedUserInfoClaims: text().array(),
+  refreshId: uuid().references(()=>oauthRefreshToken.id,{onDelete:"cascade"}),
+  expiresAt: instant(),
+  createdAt: instant(),
+  revoked: instant(),
+  confirmation: jsonb(),
+  scopes: text().array().notNull(),
+},t=>[index("oauth_access_token_client_id").on(t.clientId),index("oauth_access_token_session_id").on(t.sessionId),index("oauth_access_token_user_id").on(t.userId),index("oauth_access_token_authorization_code_id").on(t.authorizationCodeId),index("oauth_access_token_refresh_id").on(t.refreshId)]);
+
+export const oauthConsent = pgTable("oauth_consent", {
+  id: id(),
+  clientId: text().references(()=>oauthClient.clientId,{onDelete:"cascade"}).notNull(),
+  userId: uuid().references(()=>users.id,{onDelete:"cascade"}),
+  referenceId: text(),
+  resources: text().array(),
+  requestedUserInfoClaims: text().array(),
+  scopes: text().array().notNull(),
+  createdAt: instant(),
+  updatedAt: instant(),
+},t=>[index("oauth_consent_client_id").on(t.clientId),index("oauth_consent_user_id").on(t.userId)]);
+
+export const oauthClientAssertion = pgTable("oauth_client_assertion", {
+  id: text().primaryKey(),
+  expiresAt: instant().notNull(),
+});
+
+export const mcpConnections=pgTable("mcp_connections",{
+  id:id(),userId:uuid("user_id").notNull().references(()=>users.id),
+  clientId:text("client_id").notNull().references(()=>oauthClient.clientId),
+  scopes:text().array().notNull(),createdAt:instant().defaultNow().notNull(),revokedAt:instant(),
+},t=>[uniqueIndex("active_mcp_connection").on(t.userId,t.clientId).where(sql`${t.revokedAt} IS NULL`)]);
