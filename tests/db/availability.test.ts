@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { prepareValidatedSlots } from "../../src/server/booking/helpers";
 import { afterAll, expect, test } from "vitest";
 import { loadAvailability } from "../../src/server/booking/load-availability";
 import { connect } from "../../src/server/db";
@@ -58,6 +59,11 @@ test("a date-specific travel override inherits when null but can explicitly disa
       return result?.free.map(({ start, end }) => [local.format(start), local.format(end)]);
     };
     expect(await free()).toEqual([["15:00", "17:00"], ["21:00", "22:00"]]);
+    const [{ start }] = await tx.execute<{start:number}>(sql`select extract(epoch from
+      ((${booking.date}::date + time '17:00') at time zone 'Europe/Bucharest')) * 1000 as start`);
+    const requested = [{eventDate:booking.date,start:Number(start),end:Number(start)+3600000}];
+    expect((await prepareValidatedSlots(tx,own,requested,Date.now(),{city:"Sibiu"})).ok).toBe(false);
+    expect((await prepareValidatedSlots(tx,own,requested,Date.now(),{city:"Brasov"})).ok).toBe(true);
     await tx.update(dateOverrides).set({ travelBufferMin: 0 }).where(eq(dateOverrides.id, override.id));
     expect(await free()).toEqual([["15:00", "18:00"], ["20:00", "22:00"]]);
     throw rollback;

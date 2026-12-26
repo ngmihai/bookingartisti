@@ -7,6 +7,7 @@ import {
   auditLog,
   bookings,
   bookingSlots,
+  calendarSlotCancellations,
   eventTypeTranslations,
   holds,
   users,
@@ -309,6 +310,17 @@ export async function loadArtistIcsFeed(
       dashboardUrl: dashboardBookingUrl(artist.locale, row.bookingId),
     };
   });
+
+  const removed = await db.select({
+    slotId: calendarSlotCancellations.slotId, bookingId: calendarSlotCancellations.bookingId,
+    sequence: calendarSlotCancellations.sequence, reference: bookings.reference,
+    startMs: sql<number>`extract(epoch from lower(${calendarSlotCancellations.eventRange}))*1000`.mapWith(Number),
+    endMs: sql<number>`extract(epoch from upper(${calendarSlotCancellations.eventRange}))*1000`.mapWith(Number),
+  }).from(calendarSlotCancellations).innerJoin(bookings, eq(bookings.id, calendarSlotCancellations.bookingId))
+    .where(and(eq(calendarSlotCancellations.artistId, artist.id),
+      sql`upper(${calendarSlotCancellations.eventRange}) >= ${lookbackCutoff}::timestamptz`));
+  for (const slot of removed) events.push({ ...slot, city: "", eventType: "", status: "CANCELLED",
+    dashboardUrl: dashboardBookingUrl(artist.locale, slot.bookingId) });
 
   const body = renderArtistIcsCalendar({
     displayName: artist.displayName,

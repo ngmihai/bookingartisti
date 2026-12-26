@@ -325,6 +325,7 @@ test("lazy expiry, decline, cancel, interval adjustment, hold extension and sens
     expect(expiredSecond.status).toBe("expired");
 
     // 3. Admin-only hold extension with reason.
+    expect((await extendHold(db,second.bookingId,admin,12,"Expired request")).ok).toBe(false);
     expect(await extendHold(db, third.bookingId, ecouActor, 12, "Not admin")).toEqual({ ok: false, code: "forbidden" });
     const extended = await extendHold(db, third.bookingId, admin, 12, "Client requested more time");
     expect(extended.ok).toBe(true);

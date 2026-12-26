@@ -71,6 +71,13 @@
       "when": 1797254400000,
       "tag": "0009_waitlist_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798277528744,
+      "tag": "0010_booking_integrity",
+      "breakpoints": true
     }
   ]
 }

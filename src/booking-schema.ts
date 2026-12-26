@@ -62,6 +62,7 @@ export const markAvansPaidSchema = z.object({
 });
 
 export const waitlistJoinSchema = z.object({
+  locationCity: z.string().trim().min(2).max(120).optional(),
   artistSlug: z.string().trim().min(1).max(80),
   slot: slotInputSchema,
   clientName: z.string().trim().min(2).max(120),

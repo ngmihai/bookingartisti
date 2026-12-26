@@ -1,3 +1,4 @@
+import { normalizeCity } from "./cities";
 import { Temporal } from "@js-temporal/polyfill";
 import { z } from "zod";
 import type { availabilityRules, bookingSlots, dateOverrides } from "../db/schema";
@@ -104,7 +105,7 @@ export function resolveSchedule(eventDate: string, now: number, schedule: Schedu
 }
 
 function cityKey(city: string) {
-  return city.trim().normalize().toLocaleLowerCase("ro");
+  return normalizeCity(city);
 }
 
 export function dayAvailability(schedule: ReturnType<typeof resolveSchedule>, slots: readonly Slot[], city?: string) {

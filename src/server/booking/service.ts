@@ -16,6 +16,7 @@ import {
   bookingShareTokens,
   bookingSlots,
   contracts,
+  calendarSlotCancellations,
   contractTemplates,
   eventTypes,
   eventTypeTranslations,
@@ -35,6 +36,7 @@ import {
   type DbOrTx,
   expireStaleHolds,
   isExclusionViolation,
+  lockArtist,
   maxActiveHoldsPerEmail,
   preferredLabel,
   prepareValidatedSlots,
@@ -125,7 +127,9 @@ export async function createInquiry(
         label: eventTypeTranslations.label,
       }).from(eventTypeTranslations).where(eq(eventTypeTranslations.eventTypeId, eventType.id));
 
-      const validated = await prepareValidatedSlots(tx, artist.id, input.slots, now);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${canonicalEmail}, 0))`);
+      await lockArtist(tx, artist.id);
+      const validated = await prepareValidatedSlots(tx, artist.id, input.slots, now, { city: input.locationCity });
       if (!validated.ok) return { ok: false, code: "invalid_slot" };
 
       // Free stale holds overlapping the candidate blocked ranges in this same transaction.
@@ -145,6 +149,12 @@ export async function createInquiry(
           if (mailId) outboxIds.push(mailId);
         }
       }
+
+      // Give existing verified requests priority. A competing insert must not roll
+      // back a just-reserved offer, so detect that case before the insert.
+      const promotion = await promoteWaitlist(tx, artist.id, { now, requestId, deferDelivery: outboxIds,
+        freedRanges: validated.prepared.map(s => ({start:s.blockedStart,end:s.blockedEnd})) });
+      if (promotion.promotedEntryIds.length) return { ok: false, code: "slot_taken" };
 
       // Cap active non-confirmed holds per canonical contact email to deter hold-squatting.
       const [{ activeCount }] = await tx.select({
@@ -292,7 +302,7 @@ export async function createInquiry(
     throw error;
   }
 
-  if (result.ok && outboxIds.length) {
+  if (outboxIds.length) {
     await dispatchOutbox(db, outboxIds);
   }
   return result;
@@ -301,19 +311,24 @@ export async function createInquiry(
 export async function recordWhatsAppClick(db: DbOrTx, rawShareToken: string, now = Date.now()) {
   if (!rawShareToken || rawShareToken.length > 128) return false;
   const hash = hashToken(rawShareToken);
-  const [token] = await db.select({
+  return db.transaction(async (tx) => {
+  const [token] = await tx.select({
     bookingId: bookingShareTokens.bookingId,
   }).from(bookingShareTokens).where(and(
     eq(bookingShareTokens.tokenHash, hash),
     eq(bookingShareTokens.scope, "read"),
     isNull(bookingShareTokens.revokedAt),
+    sql`(expires_at IS NULL OR expires_at > ${new Date(now).toISOString()}::timestamptz)`,
   ));
   if (!token) return false;
   const iso = new Date(now).toISOString();
-  await db.update(bookings).set({
+  await tx.update(bookings).set({
     details: sql`coalesce(${bookings.details}, '{}'::jsonb) || jsonb_build_object('whatsappClickedAt', ${iso}::text)`,
   }).where(eq(bookings.id, token.bookingId));
+  await tx.insert(auditLog).values({actorType:"client", entityType:"booking", entityId:token.bookingId,
+    action:"booking.whatsapp_clicked",requestId:crypto.randomUUID()});
   return true;
+  });
 }
 
 export type ConfirmInquiryResult =
@@ -359,6 +374,10 @@ export async function confirmInquiry(
         actorId = target.actor.id;
       }
 
+      if (input.slots?.length) {
+        const [owner] = await tx.select({ id: bookings.artistId }).from(bookings).where(eq(bookings.id, bookingId));
+        if (owner) await lockArtist(tx, owner.id);
+      }
       const [row] = await tx.select({
         id: bookings.id,
         reference: bookings.reference,
@@ -407,7 +426,7 @@ export async function confirmInquiry(
       let earliestEventDate: string | undefined;
 
       if (input.slots && input.slots.length > 0) {
-        const validated = await prepareValidatedSlots(tx, row.artistId, input.slots, now);
+        const validated = await prepareValidatedSlots(tx, row.artistId, input.slots, now, { city: row.locationCity, omitBookingId: bookingId });
         if (!validated.ok) throw new RollbackResult<ConfirmInquiryResult>({ ok: false, code: "invalid_slot" });
 
         await expireStaleHolds(
@@ -421,8 +440,23 @@ export async function confirmInquiry(
           ctx.ip,
         );
 
-        await tx.delete(bookingSlots).where(eq(bookingSlots.bookingId, bookingId));
-        await tx.insert(bookingSlots).values(validated.prepared.map((slot) => ({
+        const previous = await tx.delete(bookingSlots).where(eq(bookingSlots.bookingId, bookingId))
+          .returning({ id: bookingSlots.id, range: bookingSlots.eventRange,
+            start: sql<number>`extract(epoch from lower(event_range))*1000`.mapWith(Number) });
+        previous.sort((a,b) => a.start-b.start);
+        const same = validated.prepared.map(slot => {
+          const index = previous.findIndex(item => item.start === slot.start);
+          return index >= 0 ? previous.splice(index, 1)[0].id : undefined;
+        });
+        if (previous.length) {
+          const [{count}] = await tx.select({count: sql<number>`count(*)::int`}).from(auditLog)
+            .where(eq(auditLog.entityId, bookingId));
+          await tx.insert(calendarSlotCancellations).values(previous.map(s => ({
+            slotId: s.id, bookingId, artistId: row.artistId, eventRange: s.range, sequence: count + 1,
+          })));
+        }
+        await tx.insert(bookingSlots).values(validated.prepared.map((slot,i) => ({
+          id: same[i],
           bookingId,
           artistId: row.artistId,
           eventDate: slot.eventDate,
@@ -1071,7 +1105,7 @@ export async function cancelBooking(
     return { ok: true, bookingId };
   });
 
-  if (result.ok && outboxIds.length) {
+  if (outboxIds.length) {
     await dispatchOutbox(db, outboxIds);
   }
   if (result.ok && freed) {
@@ -1122,10 +1156,21 @@ export async function extendHold(
       start: sql<number>`min(floor(extract(epoch from lower(${bookingSlots.eventRange})) * 1000))`.mapWith(Number),
     }).from(bookingSlots).where(eq(bookingSlots.bookingId, bookingId));
 
-    const baseMs = Math.max(row.expiresAt.getTime(), now);
+    if (row.expiresAt.getTime() <= now) {
+      const expired = await expireStaleHolds(tx, { bookingId }, now, requestId);
+      for (const item of expired) {
+        await queueBookingExpiredEmail(tx, item);
+        await promoteWaitlist(tx, item.artistId, { now, requestId, deferDelivery: [] });
+      }
+      return { ok: false, code: "invalid_state" };
+    }
+    const baseMs = row.expiresAt.getTime();
     const desiredMs = baseMs + extraHours * 3_600_000;
     const nextExpiry = new Date(earliest?.start ? Math.min(desiredMs, earliest.start) : desiredMs);
 
+    if (nextExpiry.getTime() <= baseMs) return { ok: false, code: "invalid_state" };
+    if (row.status === "inquiry") await tx.update(bookingActionTokens).set({ expiresAt: nextExpiry })
+      .where(and(eq(bookingActionTokens.bookingId, bookingId), isNull(bookingActionTokens.usedAt)));
     await tx.update(holds).set({ expiresAt: nextExpiry }).where(eq(holds.id, row.holdId));
     await tx.update(bookingShareTokens).set({ expiresAt: nextExpiry })
       .where(and(eq(bookingShareTokens.bookingId, bookingId), eq(bookingShareTokens.scope, "contract"), isNull(bookingShareTokens.revokedAt)));

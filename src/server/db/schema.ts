@@ -281,6 +281,7 @@ export const waitlistEntries = pgTable("waitlist_entries", {
   id: id(),
   artistId: artistId(),
   eventDate: date("event_date").notNull(),
+  locationCity: text("location_city"),
   requestedRange: timeRange("requested_range").notNull(),
   clientName: text("client_name").notNull(),
   clientEmail: text("client_email").notNull(),
@@ -298,7 +299,12 @@ export const waitlistEntries = pgTable("waitlist_entries", {
   verifyExpiresAt: instant(),
   withdrawTokenHash: text("withdraw_token_hash").unique(),
   offerBookingId: uuid("offer_booking_id").references(() => bookings.id),
-});
+}, (t) => [
+  uniqueIndex("waitlist_unique_contact_email").on(t.artistId, t.eventDate, t.canonicalEmail)
+    .where(sql`${t.status} in ('waiting','offered') AND ${t.canonicalEmail} IS NOT NULL`),
+  uniqueIndex("waitlist_unique_contact_phone").on(t.artistId, t.eventDate, t.normalizedPhone)
+    .where(sql`${t.status} in ('waiting','offered') AND ${t.normalizedPhone} IS NOT NULL`),
+]);
 
 export const clientPortalTokens = pgTable("client_portal_tokens", {
   id: id(),
@@ -374,6 +380,20 @@ export const auditLog = pgTable("audit_log", {
   entityId: uuid("entity_id").notNull(),
   before: jsonb(),
   after: jsonb(),
+  proposalId: uuid("proposal_id"),
+  reason: text(),
   requestId: uuid("request_id").notNull(),
   ip: inet(),
-});
+}, (t) => [
+  index("audit_entity").on(t.entityType, t.entityId, t.at),
+  index("audit_delegation").on(t.onBehalfOf, t.at),
+]);
+
+export const calendarSlotCancellations = pgTable("calendar_slot_cancellations", {
+  slotId: uuid("slot_id").primaryKey(),
+  bookingId: uuid("booking_id").notNull(),
+  artistId: uuid("artist_id").notNull(),
+  eventRange: timeRange("event_range").notNull(),
+  cancelledAt: instant().notNull().defaultNow(),
+  sequence: integer().notNull(),
+}, (t) => [index("calendar_cancellations_artist").on(t.artistId, t.cancelledAt)]);

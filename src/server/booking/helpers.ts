@@ -17,6 +17,7 @@ import {
   users,
   waitlistEntries,
 } from "../db/schema";
+import { normalizeCity } from "./cities";
 import { resolveSchedule, type Schedule } from "./availability";
 import { localDateAt } from "./event-day";
 import { queueNotification } from "./notifications";
@@ -78,11 +79,17 @@ export type PreparedSlot = {
   blockedEnd: number;
 };
 
+// Serialize destination-dependent travel checks. GiST still arbitrates range overlap.
+export async function lockArtist(tx: Tx, artistId: string) {
+  await tx.select({ id: artists.id }).from(artists).where(eq(artists.id, artistId)).for("update");
+}
+
 export async function prepareValidatedSlots(
   tx: Tx,
   artistId: string,
   slots: readonly SlotInput[],
   now: number,
+  options: { city?: string; omitBookingId?: string; requireDestination?: boolean } = {},
 ): Promise<
   | {
     ok: true;
@@ -191,6 +198,27 @@ export async function prepareValidatedSlots(
     if (!containing) return { ok: false, code: "invalid_slot" };
     if ((slot.start - containing.start) % stepMs !== 0 || (slot.end - slot.start) % stepMs !== 0) {
       return { ok: false, code: "invalid_slot" };
+    }
+    if (schedule.travelMs && options.requireDestination && !options.city) return { ok: false, code: "invalid_slot" };
+    if (schedule.travelMs && options.city) {
+      const start = slot.start - schedule.beforeMs;
+      const end = slot.end + schedule.afterMs;
+      const nearby = await tx.select({ city: bookings.locationCity }).from(bookingSlots)
+        .innerJoin(bookings, eq(bookingSlots.bookingId, bookings.id))
+        .leftJoin(holds, and(eq(holds.bookingId, bookings.id), isNull(holds.releasedAt)))
+        .where(and(
+          eq(bookingSlots.artistId, artistId),
+          options.omitBookingId ? sql`${bookings.id} <> ${options.omitBookingId}` : undefined,
+          or(eq(bookingSlots.status, "confirmed"), and(
+            or(inArray(bookingSlots.status, ["held", "inquiry", "contract_signed"]),
+              and(eq(bookingSlots.status, "draft"), eq(bookingSlots.isWaitlistOffer, true))),
+            sql`${holds.expiresAt} > ${new Date(now).toISOString()}::timestamptz`)),
+          sql`${bookingSlots.eventRange} && ${toRangeSql(schedule.day.start, schedule.day.end)}`,
+          sql`${bookingSlots.blockedRange} && ${toRangeSql(start-schedule.travelMs, end+schedule.travelMs)}`,
+          sql`NOT (${bookingSlots.blockedRange} && ${toRangeSql(start,end)})`,
+        ));
+      const city = normalizeCity(options.city);
+      if (nearby.some((row) => normalizeCity(row.city) !== city)) return { ok: false, code: "invalid_slot" };
     }
     prepared.push({
       eventDate: slot.eventDate,

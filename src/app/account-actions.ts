@@ -1,5 +1,6 @@
 "use server";
 
+import { writeAudit } from "@/server/audit";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -53,8 +54,11 @@ export async function changeTheme(value: string) {
   const actor = await getActor();
   if (!actor || !parsed.success) return false;
   try {
-    await getDb().update(users).set({ themePreference: parsed.data, updatedAt: new Date() })
+    await getDb().transaction(async (tx) => {
+      await tx.update(users).set({ themePreference: parsed.data, updatedAt: new Date() })
       .where(and(eq(users.id, actor.id), eq(users.status, "active")));
+      await writeAudit(tx, actor, "user.theme_changed", "user", actor.id);
+    });
     return true;
   } catch {
     return false;

@@ -283,7 +283,7 @@ export async function runCompletionSweep(db: DbOrTx, ctx: RequestContext = {}) {
     }).from(bookings).where(and(
       eq(bookings.status, "confirmed"),
       sql`EXISTS (SELECT 1 FROM booking_slots s WHERE s.booking_id = ${bookings.id})`,
-      sql`NOT EXISTS (SELECT 1 FROM booking_slots s WHERE s.booking_id = ${bookings.id} AND upper(s.event_range) > ${nowDate.toISOString()}::timestamptz)`,
+      sql`NOT EXISTS (SELECT 1 FROM booking_slots s WHERE s.booking_id = ${bookings.id} AND upper(s.blocked_range) > ${nowDate.toISOString()}::timestamptz)`,
     )).for("update", { skipLocked: true });
 
     for (const row of due) {

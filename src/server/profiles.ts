@@ -1,3 +1,4 @@
+import { writeAudit } from "./audit";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Locale } from "next-intl";
 import { linkKinds, type ProfileInput } from "../artist-schema";
@@ -137,6 +138,7 @@ export async function saveProfile(
         notifyWhatsapp: input.notifyWhatsapp,
         waitlistEnabled: input.waitlistEnabled,
       }).where(eq(artistSettings.artistId, id));
+      await writeAudit(tx, actor, "artist.updated", "artist", id, { revision: revision + 1 });
       return true;
     });
     if (!saved) {

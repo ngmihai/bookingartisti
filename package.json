@@ -13,7 +13,7 @@
     "lint": "eslint . --max-warnings=0",
     "check:messages": "node --import tsx scripts/check-messages.ts",
     "test": "vitest run tests/unit",
-    "test:db": "node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run tests/db",
+    "test:db": "node --env-file-if-exists=.env ./node_modules/vitest/vitest.mjs run tests/db --no-file-parallelism",
     "test:e2e": "playwright test",
     "admin:create": "node --env-file-if-exists=.env --import tsx scripts/create-admin.ts",
     "import:wp": "node --env-file-if-exists=.env --import tsx scripts/import-wordpress.ts",

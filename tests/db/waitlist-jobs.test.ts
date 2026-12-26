@@ -429,13 +429,17 @@ test("manual audited override, withdrawal promotion, completion sweep and GDPR s
     if (!w1.ok || !w2.ok) return;
     waitlistIds.push(w1.entryId, w2.entryId);
 
-    // Verify w1 only; decline inquiry without promoting w2; first release the hold manually so w2 can be overridden.
+    // A manual offer must also target a verified contact.
+    expect(await overrideWaitlistPromotion(db, w2.entryId, admin, "Priority partner", { now: baseNow + 2100 }))
+      .toEqual({ ok: false, code: "invalid_state" });
+    await db.update(waitlistEntries).set({emailVerifiedAt:new Date(baseNow+2500)}).where(eq(waitlistEntries.id,w2.entryId));
     // While inquiry is active, override must fail with slot_taken.
     const blockedOverride = await overrideWaitlistPromotion(db, w2.entryId, admin, "Priority partner", { now: baseNow + 3000 });
     expect(blockedOverride).toEqual({ ok: false, code: "slot_taken" });
 
-    // Verify w1 AFTER releasing inquiry? Wait — decline inquiry while neither is verified so nobody auto-promotes.
-    expect((await declineInquiry(db, { bookingId: inq.bookingId, actor: admin }, "", { now: baseNow + 3500 })).ok).toBe(true);
+    // Simulate a released range before automatic promotion runs.
+    await db.update(holds).set({releasedAt:new Date(baseNow+3500)}).where(eq(holds.bookingId,inq.bookingId));
+    await db.update(bookings).set({status:"declined"}).where(eq(bookings.id,inq.bookingId));
 
     // Now admin overrides to offer w2 directly (audit-logged with reason!), then verify w1 so w1 waits behind w2.
     const [verifyMail1] = await db.select().from(notificationOutbox)

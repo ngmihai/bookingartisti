@@ -24,6 +24,7 @@ import {
   isExclusionViolation,
   isUniqueViolation,
   preferredLabel,
+  lockArtist,
   prepareValidatedSlots,
   queueInquiryCreatedNotifications,
   type RequestContext,
@@ -137,7 +138,9 @@ export async function joinWaitlist(
       if (!artist) return { ok: false, code: "artist_not_found" };
       if (artist.waitlistEnabled === false) return { ok: false, code: "waitlist_disabled" };
 
-      const validated = await prepareValidatedSlots(tx, artist.id, [input.slot], now);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${canonicalEmail}, 0))`);
+      await lockArtist(tx, artist.id);
+      const validated = await prepareValidatedSlots(tx, artist.id, [input.slot], now, { requireDestination: true, city: input.locationCity });
       if (!validated.ok) return { ok: false, code: "invalid_slot" };
       const slot = validated.prepared[0];
 
@@ -233,6 +236,7 @@ export async function joinWaitlist(
       const [entry] = await tx.insert(waitlistEntries).values({
         artistId: artist.id,
         eventDate: slot.eventDate,
+        locationCity: input.locationCity,
         requestedRange: toRangeSql(slot.start, slot.end) as unknown as string,
         clientName: input.clientName,
         clientEmail: input.clientEmail,
@@ -540,6 +544,7 @@ export async function promoteWaitlist(
   db: DbOrTx,
   artistId: string,
   options: RequestContext & {
+    deferDelivery?: string[];
     freedRanges?: readonly { start: number; end: number }[];
     excludeIdentities?: readonly IdentityKey[];
   } = {},
@@ -550,6 +555,7 @@ export async function promoteWaitlist(
   const outboxIds: string[] = [];
 
   const result = await db.transaction(async (tx): Promise<PromoteWaitlistResult> => {
+    await lockArtist(tx, artistId);
     const [artist] = await tx.select({
       id: artists.id,
       displayName: artists.displayName,
@@ -567,6 +573,7 @@ export async function promoteWaitlist(
       : undefined;
 
     const candidates = await tx.select({
+      locationCity: waitlistEntries.locationCity,
       id: waitlistEntries.id,
       eventDate: waitlistEntries.eventDate,
       start: sql<number>`floor(extract(epoch from lower(${waitlistEntries.requestedRange})) * 1000)`.mapWith(Number),
@@ -617,7 +624,7 @@ export async function promoteWaitlist(
         tx,
         artistId,
         [{ eventDate: candidate.eventDate, start: candidate.start, end: candidate.end }],
-        now,
+        now, { city: candidate.locationCity ?? undefined },
       );
       if (!validated.ok) continue;
       const slot = validated.prepared[0];
@@ -655,7 +662,7 @@ export async function promoteWaitlist(
           normalizedPhone: candPhone || null,
           clientLocale: candidate.locale,
           eventDate: slot.eventDate,
-          locationCity: "",
+          locationCity: candidate.locationCity ?? "",
           status: "draft",
           source: "web",
           details: { waitlistEntryId: candidate.id },
@@ -745,9 +752,8 @@ export async function promoteWaitlist(
     return { promotedEntryIds, closedEntryIds };
   });
 
-  if (outboxIds.length) {
-    await dispatchOutbox(db, outboxIds);
-  }
+  if (options.deferDelivery) options.deferDelivery.push(...outboxIds);
+  else if (outboxIds.length) await dispatchOutbox(db, outboxIds);
   return result;
 }
 
@@ -813,6 +819,9 @@ export async function claimWaitlistOffer(
   let expiredPromotionTarget: { artistId: string; start: number; end: number; identity: IdentityKey } | null = null;
 
   const result = await db.transaction(async (tx): Promise<ClaimWaitlistResult> => {
+    const [owner] = await tx.select({ id: waitlistEntries.artistId }).from(waitlistEntries)
+      .where(eq(waitlistEntries.claimTokenHash,hash));
+    if (owner) await lockArtist(tx,owner.id);
     const [entry] = await tx.select({
       id: waitlistEntries.id,
       artistId: waitlistEntries.artistId,
@@ -898,6 +907,9 @@ export async function claimWaitlistOffer(
       return { ok: false, code: "invalid_state" };
     }
 
+    const accepted = await prepareValidatedSlots(tx, entry.artistId, [entry], now,
+      { city: input.locationCity, omitBookingId: entry.offerBookingId });
+    if (!accepted.ok) return { ok: false, code: "invalid_state" };
     const inquiryExpiresAt = computeHoldExpiry(now, artist.inquiryHours, entry.start);
 
     // Release the waitlist_offer hold and transition booking draft -> inquiry atomically.
@@ -1065,10 +1077,14 @@ export async function overrideWaitlistPromotion(
 
   try {
     const result = await db.transaction(async (tx): Promise<OverrideWaitlistResult> => {
+      const [owner] = await tx.select({id:waitlistEntries.artistId}).from(waitlistEntries).where(eq(waitlistEntries.id,entryId));
+      if (owner) await lockArtist(tx,owner.id);
       const [row] = await tx.select({
         id: waitlistEntries.id,
         artistId: waitlistEntries.artistId,
         artistUserId: artists.userId,
+        locationCity: waitlistEntries.locationCity,
+        verified: waitlistEntries.emailVerifiedAt,
         artistName: artists.displayName,
         eventDate: waitlistEntries.eventDate,
         start: sql<number>`floor(extract(epoch from lower(${waitlistEntries.requestedRange})) * 1000)`.mapWith(Number),
@@ -1085,13 +1101,13 @@ export async function overrideWaitlistPromotion(
 
       if (!row) return { ok: false, code: "not_found" };
       if (actor.role !== "admin" && row.artistUserId !== actor.id) return { ok: false, code: "forbidden" };
-      if (row.status !== "waiting") return { ok: false, code: "invalid_state" };
+      if (!row.verified || row.status !== "waiting") return { ok: false, code: "invalid_state" };
 
       const validated = await prepareValidatedSlots(
         tx,
         row.artistId,
         [{ eventDate: row.eventDate, start: row.start, end: row.end }],
-        now,
+        now, { city: row.locationCity ?? undefined },
       );
       if (!validated.ok) return { ok: false, code: "invalid_slot" };
       const slot = validated.prepared[0];
@@ -1118,7 +1134,7 @@ export async function overrideWaitlistPromotion(
         normalizedPhone: normalizePhoneForMatch(row.clientPhone) || null,
         clientLocale: row.locale,
         eventDate: slot.eventDate,
-        locationCity: "",
+        locationCity: row.locationCity ?? "",
         status: "draft",
         source: "admin",
         details: { waitlistEntryId: row.id, overrideReason: cleanReason },

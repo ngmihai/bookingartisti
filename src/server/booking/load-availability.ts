@@ -59,7 +59,7 @@ async function loadSchedule(db: Reader, actor: Actor, artistId: string, eventDat
 
 // Range bounds come from Postgres, never from the denormalized event_date.
 // Round outward if a stored block has sub-millisecond precision.
-function bounds(column: typeof bookingSlots.eventRange | typeof bookingSlots.blockedRange) {
+export function bounds(column: typeof bookingSlots.eventRange | typeof bookingSlots.blockedRange) {
   return {
     start: sql<number>`floor(extract(epoch from lower(${column})) * 1000)`.mapWith(Number),
     end: sql<number>`ceil(extract(epoch from upper(${column})) * 1000)`.mapWith(Number),
@@ -96,7 +96,7 @@ export async function loadAvailability(
   return { ...dayAvailability(schedule, blocks, city), minGigMinutes, slotStepMinutes };
 }
 
-function gigCities(slots: readonly Slot[], day: Interval, windows: readonly Interval[]) {
+export function gigCities(slots: readonly Slot[], day: Interval, windows: readonly Interval[]) {
   const cities = new Map<string, string>();
   for (const slot of slots) {
     if (slot.status !== "confirmed" || !overlaps(slot.eventRange, day)) continue;

@@ -1,3 +1,4 @@
+import { writeAudit } from "./audit";
 import { and, asc, eq } from "drizzle-orm";
 import type { InviteInput } from "../artist-schema";
 import type { Database } from "./db";
@@ -34,6 +35,7 @@ export async function createArtist(db: Database, actor: Actor, input: InviteInpu
         createdBy: actor.id, isPublic: false,
       }).returning({ id: artists.id });
       await tx.insert(artistSettings).values({ artistId: artist.id });
+      await writeAudit(tx, actor, "artist.created", "artist", artist.id);
     });
     return "created";
   } catch (error) {
