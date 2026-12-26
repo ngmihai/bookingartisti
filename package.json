@@ -19,6 +19,8 @@
     "import:wp": "node --env-file-if-exists=.env --import tsx scripts/import-wordpress.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env --import tsx scripts/migrate.ts",
+    "benchmark:search": "node --env-file-if-exists=.env --import tsx scripts/benchmark-search.ts",
+    "search:reindex": "node --env-file-if-exists=.env --import tsx scripts/rebuild-artist-search.ts",
     "db:seed": "node --env-file-if-exists=.env --import tsx scripts/seed.ts"
   },
   "dependencies": {

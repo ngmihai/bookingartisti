@@ -1,3 +1,5 @@
+import {searchArtists} from "../../src/server/artist-search";
+import {localDateAt} from "../../src/server/booking/event-day";
 import {saveSchedule} from "../../src/server/booking/schedules";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import sharp from "sharp";
@@ -220,4 +222,17 @@ test("schedule ownership, revisions, adjacent day cutoffs and commitment protect
     expect(await saveSchedule(tx,admin,orbitaId,change)).toBe(false);
     throw end;
   })).rejects.toBe(end);
+});
+
+test("search folds accents, escapes wildcards and agrees with destination-aware calendar",async()=>{
+ const date=localDateAt(Date.now()).add({days:10}).toString();
+ const result=await searchArtists(db,{date,city:"Cluj",locale:"en",q:"Orbíta jazz"});
+ expect(result.total).toBe(1);
+ const [artist]=result.items;
+ expect(artist.travel).toBe("local");
+ expect(artist).not.toHaveProperty("id");
+ const day=(await loadPublicMonth(db,artist.slug,date.slice(0,7),Date.now(),"Cluj"))?.days.find(day=>day.date===date);
+ expect(artist.availability).toMatchObject({date,status:day?.status,free:day?.free,cities:day?.cities});
+ expect((await searchArtists(db,{q:"%"})).total).toBe(0);
+ expect((await searchArtists(db,{genre:"type-live_band"})).total).toBe(1);
 });

@@ -425,3 +425,17 @@ export const calendarSlotCancellations = pgTable("calendar_slot_cancellations", 
   cancelledAt: instant().notNull().defaultNow(),
   sequence: integer().notNull(),
 }, (t) => [index("calendar_cancellations_artist").on(t.artistId, t.cancelledAt)]);
+
+export const artistSearchDocuments = pgTable("artist_search_documents", {
+  artistId: uuid("artist_id").notNull().references(() => artists.id, {onDelete:"cascade"}),
+  locale: locale().notNull(),
+  normalizedName: text("normalized_name").notNull(),
+  normalizedCity: text("normalized_city").notNull(),
+  normalizedText: text("normalized_text").notNull(),
+  updatedAt: instant().notNull().defaultNow(),
+}, t => [
+  primaryKey({columns:[t.artistId,t.locale]}),
+  index("search_text").using("gin",t.normalizedText.op("gin_trgm_ops")),
+  index("search_city").on(t.locale,t.normalizedCity),
+  index("search_name").on(t.locale,t.normalizedName.op("text_pattern_ops")),
+]);

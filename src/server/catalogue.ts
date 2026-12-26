@@ -31,13 +31,13 @@ function buildGenres(
   }));
 }
 
-export async function listPublicArtists(db: Reader, locale: Locale, genreKey?: string) {
+export async function listPublicArtists(db: Reader, locale: Locale, genreKey?: string, onlyIds?: string[]) {
   const rows = await db.select({
     id: artists.id, artistType:artists.artistType, slug: artists.slug, displayName: artists.displayName, baseCity: artists.baseCity,
-    photoId: artists.profileImageId, altText: artistMedia.altText,
+    photoId: artistMedia.id, altText: artistMedia.altText,
   }).from(artists).leftJoin(artistMedia, and(
     eq(artists.profileImageId, artistMedia.id), eq(artistMedia.artistId, artists.id), eq(artistMedia.isPublic,true),eq(artistMedia.kind,"profile"),
-  )).where(eq(artists.isPublic, true)).orderBy(asc(artists.displayName));
+  )).where(and(eq(artists.isPublic, true), onlyIds ? inArray(artists.id, onlyIds) : undefined)).orderBy(asc(artists.displayName));
   if (!rows.length) return [];
 
   const ids = rows.map((row) => row.id);
@@ -66,7 +66,7 @@ export async function listPublicArtists(db: Reader, locale: Locale, genreKey?: s
 export async function loadPublicProfile(db: Reader, slug: string, locale: Locale) {
   const [artist] = await db.select({
     id: artists.id, artistType:artists.artistType, slug: artists.slug, displayName: artists.displayName, baseCity: artists.baseCity,
-    photoId: artists.profileImageId, altText: artistMedia.altText,
+    photoId: artistMedia.id, altText: artistMedia.altText,
   }).from(artists).leftJoin(artistMedia, and(
     eq(artists.profileImageId, artistMedia.id), eq(artistMedia.artistId, artists.id), eq(artistMedia.isPublic,true),eq(artistMedia.kind,"profile"),
   )).where(and(eq(artists.slug, slug), eq(artists.isPublic, true)));
@@ -111,10 +111,10 @@ export async function loadPublicPhoto(db: Reader, photoId: string) {
   return photo?.key ? readPhoto(photo.key) : null;
 }
 
-export async function loadPublicMonth(db: Reader, slug: string, month: string, now = Date.now()) {
+export async function loadPublicMonth(db: Reader, slug: string, month: string, now = Date.now(), city?:string) {
   if (!monthSchema.safeParse(month).success) return null;
   const [artist] = await db.select({ id: artists.id }).from(artists)
     .where(and(eq(artists.slug, slug), eq(artists.isPublic, true)));
   if (!artist) return null;
-  return loadMonthAvailability(db, artist.id, month, { now });
+  return loadMonthAvailability(db, artist.id, month, { now, city });
 }
