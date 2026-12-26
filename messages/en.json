@@ -132,7 +132,31 @@
     "conflict": "This profile changed in another window. Copy your edits, then reload to see the latest version.",
     "invalid": "Check the fields and use complete web addresses for links.",
     "forbidden": "You do not have access. Sign in again or ask an administrator.",
-    "failed": "Something went wrong. Please try again."
+    "failed": "Something went wrong. Please try again.",
+    "artistType": "Performer type",
+    "tagline": "Short introduction ({locale})",
+    "featured": "Homepage order (optional)",
+    "suitable": "Event types",
+    "gallery": "Gallery",
+    "addPhoto": "Add public photo",
+    "removePhoto": "Remove photo",
+    "moveFirst": "Move to front",
+    "schedule": "Schedule",
+    "weekly": "Weekly schedule",
+    "exception": "Single day exception",
+    "block": "Closed",
+    "open": "Open all day",
+    "custom": "Specific times",
+    "saveHours": "Save schedule",
+    "hoursHint": "Leave closed days unchecked. End times after midnight may fall on the next day.",
+    "cutoff": "Day starts at",
+    "before": "Setup (min)",
+    "after": "Teardown (min)",
+    "travel": "Travel (min)",
+    "blockedEdit": "Change unavailable. Check your hours and existing bookings.",
+    "day": "Date",
+    "undo": "Restore weekly schedule",
+    "addHours": "Add hours"
   },
   "Catalogue": {
     "title": "Artists",
@@ -431,5 +455,13 @@
     "unverifiedLabel": "Awaiting email verification",
     "requestedInterval": "Requested interval",
     "rateLimited": "Please wait a few minutes before trying again."
+  },
+  "Types": {
+    "dj": "DJ",
+    "live_band": "Live band",
+    "cover_band": "Cover band",
+    "solo_vocalist": "Solo vocalist",
+    "instrumentalist": "Instrumentalist",
+    "ensemble": "Musical ensemble"
   }
 }

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { Locale } from "next-intl";
 import { z } from "zod";
 import { loadMonthAvailability, monthSchema } from "./booking/load-availability";
@@ -33,10 +33,10 @@ function buildGenres(
 
 export async function listPublicArtists(db: Reader, locale: Locale, genreKey?: string) {
   const rows = await db.select({
-    id: artists.id, slug: artists.slug, displayName: artists.displayName, baseCity: artists.baseCity,
+    id: artists.id, artistType:artists.artistType, slug: artists.slug, displayName: artists.displayName, baseCity: artists.baseCity,
     photoId: artists.profileImageId, altText: artistMedia.altText,
   }).from(artists).leftJoin(artistMedia, and(
-    eq(artists.profileImageId, artistMedia.id), eq(artistMedia.artistId, artists.id),
+    eq(artists.profileImageId, artistMedia.id), eq(artistMedia.artistId, artists.id), eq(artistMedia.isPublic,true),eq(artistMedia.kind,"profile"),
   )).where(eq(artists.isPublic, true)).orderBy(asc(artists.displayName));
   if (!rows.length) return [];
 
@@ -65,14 +65,14 @@ export async function listPublicArtists(db: Reader, locale: Locale, genreKey?: s
 
 export async function loadPublicProfile(db: Reader, slug: string, locale: Locale) {
   const [artist] = await db.select({
-    id: artists.id, slug: artists.slug, displayName: artists.displayName, baseCity: artists.baseCity,
+    id: artists.id, artistType:artists.artistType, slug: artists.slug, displayName: artists.displayName, baseCity: artists.baseCity,
     photoId: artists.profileImageId, altText: artistMedia.altText,
   }).from(artists).leftJoin(artistMedia, and(
-    eq(artists.profileImageId, artistMedia.id), eq(artistMedia.artistId, artists.id),
+    eq(artists.profileImageId, artistMedia.id), eq(artistMedia.artistId, artists.id), eq(artistMedia.isPublic,true),eq(artistMedia.kind,"profile"),
   )).where(and(eq(artists.slug, slug), eq(artists.isPublic, true)));
   if (!artist) return null;
 
-  const [translations, tags, links] = await Promise.all([
+  const [translations, tags, links, gallery] = await Promise.all([
     db.select({
       locale: artistTranslations.locale, bio: artistTranslations.bio, tagline: artistTranslations.tagline,
       seoTitle: artistTranslations.seoTitle, seoDescription: artistTranslations.seoDescription,
@@ -85,10 +85,13 @@ export async function loadPublicProfile(db: Reader, slug: string, locale: Locale
     db.select({
       id: artistLinks.id, kind: artistLinks.kind, url: artistLinks.url,
     }).from(artistLinks).where(eq(artistLinks.artistId, artist.id)).orderBy(asc(artistLinks.sort)),
+    db.select({id:artistMedia.id,alt:artistMedia.altText,width:artistMedia.width,height:artistMedia.height})
+      .from(artistMedia).where(and(eq(artistMedia.artistId,artist.id),eq(artistMedia.kind,"gallery"),eq(artistMedia.isPublic,true)))
+      .orderBy(asc(artistMedia.sort)).limit(6),
   ]);
 
   return {
-    ...artist,
+    ...artist,gallery,
     bio: pickText(translations, locale, (row) => row.bio),
     tagline: pickText(translations, locale, (row) => row.tagline),
     seoTitle: pickText(translations, locale, (row) => row.seoTitle),
@@ -102,7 +105,8 @@ export async function loadPublicPhoto(db: Reader, photoId: string) {
   if (!z.uuid().safeParse(photoId).success) return null;
   const [photo] = await db.select({ key: artistMedia.storageKey }).from(artistMedia)
     .innerJoin(artists, and(
-      eq(artists.id, artistMedia.artistId), eq(artists.profileImageId, artistMedia.id), eq(artists.isPublic, true),
+      eq(artists.id, artistMedia.artistId), eq(artists.isPublic,true),eq(artistMedia.isPublic,true),
+      or(eq(artistMedia.kind,"gallery"),and(eq(artistMedia.kind,"profile"),eq(artists.profileImageId,artistMedia.id))),
     )).where(eq(artistMedia.id, photoId));
   return photo?.key ? readPhoto(photo.key) : null;
 }

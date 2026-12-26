@@ -55,6 +55,7 @@ void databaseTask("Seed", async (db) => {
       await tx.insert(artists).values({
         id: performer.id, userId: performer.userId, slug: performer.slug,
         displayName: performer.displayName, baseCity: performer.baseCity,
+        artistType: performer.genre==="jazz"?"live_band":"solo_vocalist", featuredRank: performer.genre==="jazz"?1:2,
         whatsappPhone: performer.whatsappPhone, createdBy: adminId, isPublic: true,
       }).onConflictDoUpdate({
         target: artists.id,

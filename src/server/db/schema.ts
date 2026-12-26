@@ -77,13 +77,19 @@ export const artists = pgTable("artists", {
   userId: uuid("user_id").notNull().unique().references(() => users.id),
   slug: text().notNull().unique(),
   displayName: text("display_name").notNull(),
+  artistType: text("artist_type", {enum:["dj","live_band","cover_band","solo_vocalist","instrumentalist","ensemble"]}),
+  featuredRank: integer("featured_rank"),
   profileRevision: integer("profile_revision").notNull().default(0),
   isPublic: boolean("is_public").notNull().default(false),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   profileImageId: uuid("profile_image_id").references((): AnyPgColumn => artistMedia.id),
   baseCity: text("base_city"),
   whatsappPhone: text("whatsapp_phone"),
-});
+}, t=>[
+  check("artist_type_allowed", sql`${t.artistType} in ('dj','live_band','cover_band','solo_vocalist','instrumentalist','ensemble')`),
+  check("positive_featured_rank", sql`${t.featuredRank}>0`),
+  index("featured_order").on(t.featuredRank,t.id).where(sql`${t.isPublic} AND ${t.featuredRank} IS NOT NULL`),
+]);
 
 const artistId = () => uuid("artist_id").notNull().references(() => artists.id);
 
@@ -107,7 +113,7 @@ export const artistMedia = pgTable("artist_media", {
   altText: text("alt_text"),
   sort: integer().notNull().default(0),
   isPublic: boolean("is_public").notNull().default(false),
-});
+},t=>[index("media_list").on(t.artistId,t.kind,t.isPublic,t.sort)]);
 
 export const artistLinks = pgTable("artist_links", {
   id: id(),
@@ -115,7 +121,7 @@ export const artistLinks = pgTable("artist_links", {
   kind: text({ enum: ["instagram", "youtube", "spotify", "website", "other"] }).notNull(),
   url: text().notNull(),
   sort: integer().notNull().default(0),
-});
+},t=>[index("artist_link_order").on(t.artistId,t.sort)]);
 
 export const genres = pgTable("genres", { id: id(), key: text().notNull().unique() });
 export const artistGenres = pgTable("artist_genres", {
@@ -129,6 +135,10 @@ export const genreTranslations = pgTable("genre_translations", {
 }, (t) => [primaryKey({ columns: [t.genreId, t.locale] })]);
 
 export const eventTypes = pgTable("event_types", { id: id(), key: text().notNull().unique() });
+export const artistEventTypes = pgTable("artist_event_types", {
+  artistId: uuid("artist_id").notNull().references(()=>artists.id,{onDelete:"cascade"}),
+  eventTypeId: uuid("event_type_id").notNull().references(()=>eventTypes.id),
+}, t=>[primaryKey({columns:[t.artistId,t.eventTypeId]}),index("event_artists").on(t.eventTypeId,t.artistId)]);
 export const eventTypeTranslations = pgTable("event_type_translations", {
   eventTypeId: uuid("event_type_id").notNull().references(() => eventTypes.id),
   locale: locale().notNull(),
@@ -152,6 +162,7 @@ export const globalSettings = pgTable("global_settings", {
 }, (t) => [check("single_global_settings", sql`${t.singleton}`)]);
 
 export const artistSettings = pgTable("artist_settings", {
+  scheduleRevision: integer("schedule_revision").notNull().default(0),
   artistId: artistId().primaryKey(),
   dayCutoff: time("day_cutoff"),
   inquiryHours: integer("inquiry_hours"),
@@ -179,7 +190,7 @@ export const availabilityRules = pgTable("availability_rules", {
   windowEnd: time("window_end"),
   validFrom: date("valid_from"),
   validTo: date("valid_to"),
-}, (t) => [check("iso_weekday", sql`${t.weekday} BETWEEN 1 AND 7`)]);
+}, (t) => [index("weekly_artist").on(t.artistId,t.weekday),check("iso_weekday", sql`${t.weekday} BETWEEN 1 AND 7`)]);
 
 export const dateOverrides = pgTable("date_overrides", {
   id: id(),
@@ -199,7 +210,7 @@ export const dateOverrideIntervals = pgTable("date_override_intervals", {
   startAt: instant().notNull(),
   endAt: instant().notNull(),
   locationCity: text("location_city"),
-}, (t) => [check("positive_override_duration", sql`${t.endAt} > ${t.startAt}`)]);
+}, (t) => [index("override_hours").on(t.dateOverrideId,t.startAt),check("positive_override_duration", sql`${t.endAt} > ${t.startAt}`)]);
 
 export const bookings = pgTable("bookings", {
   id: id(),
@@ -224,7 +235,7 @@ export const bookings = pgTable("bookings", {
   inquirySentAt: instant(),
   artistConfirmedAt: instant(),
   artistDeclinedReason: text("artist_declined_reason"),
-}, (t) => [unique("booking_slot_parent").on(t.id, t.artistId, t.status)]);
+}, (t) => [index("artist_event_status").on(t.artistId,t.eventDate,t.status),unique("booking_slot_parent").on(t.id, t.artistId, t.status)]);
 
 const bookingId = () => uuid("booking_id").notNull().references(() => bookings.id);
 

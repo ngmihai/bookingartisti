@@ -3,8 +3,8 @@
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { toggleArtistVisibility, updateProfile } from "@/app/account-actions";
-import { linkKinds, maxPhotoBytes, minGigMinuteOptions, photoTypes, profileSchema } from "@/artist-schema";
+import { galleryAction, toggleArtistVisibility, updateProfile } from "@/app/account-actions";
+import { artistTypes, linkKinds, maxPhotoBytes, minGigMinuteOptions, photoTypes, profileSchema } from "@/artist-schema";
 import { artistInitials } from "@/artist-initials";
 import { photoLoader } from "@/components/artist-photo";
 import { PhoneInput } from "@/components/phone-input";
@@ -12,8 +12,9 @@ import { noPasswordManager } from "@/form-attrs";
 import { Link } from "@/i18n/navigation";
 import type { ArtistProfile } from "@/server/profiles";
 
-export function ProfileForm({ profile, canPublish = false }: { profile: ArtistProfile; canPublish?: boolean }) {
+export function ProfileForm({ profile, eventTypes, canPublish = false }: { eventTypes:{id:string;label:string}[];profile: ArtistProfile; canPublish?: boolean }) {
   const t = useTranslations("Portal");
+  const types = useTranslations("Types");
   const tb = useTranslations("Booking");
   const tc = useTranslations("Catalogue");
   const locale = useLocale() as "ro" | "en";
@@ -35,6 +36,7 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
   const photoUrl = preview ?? (profile.photoId ? `/api/v1/photos/${profile.photoId}` : null);
 
   return (
+    <>
     <form method="post" encType="multipart/form-data" onChange={() => {
       setDirty(true);
       setResult((status) => status === "saved" ? undefined : status);
@@ -43,7 +45,7 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
       const data = new FormData(event.currentTarget);
       // Do not serialize the browser's empty file placeholder as an upload.
       if (!fileInput.current?.files?.length) data.delete("photo");
-      const input = profileSchema.safeParse({ ...Object.fromEntries(data), genres: data.getAll("genres") });
+      const input = profileSchema.safeParse({ ...Object.fromEntries(data), eventTypes:data.getAll("eventTypes"), genres: data.getAll("genres") });
       if (!input.success) return setResult("invalid");
       if (photoUrl && !input.data.altText) return setResult("missingAlt");
       setResult(undefined);
@@ -133,6 +135,21 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
                 <input name="baseCity" defaultValue={profile.baseCity ?? ""} maxLength={120} autoComplete="off" {...noPasswordManager} />
               </label>
             </div>
+            <label className="field">{t("artistType")}
+              <select name="artistType" defaultValue={profile.artistType??""}>
+                <option value="">—</option>
+                {artistTypes.map(key=><option key={key} value={key}>{types(key)}</option>)}
+              </select>
+            </label>
+            {canPublish && <label className="field">{t("featured")}
+              <input type="number" min={1} max={9999} name="featuredRank" defaultValue={profile.featuredRank??""}/>
+            </label>}
+            <fieldset><legend>{t("suitable")}</legend><div className="flex flex-wrap gap-2">
+              {eventTypes.map(type=><label key={type.id} className="genre"><input type="checkbox" name="eventTypes"
+                defaultChecked={profile.eventTypes.includes(type.id)} value={type.id}/>{type.label}</label>)}
+            </div></fieldset>
+            <label className="field">{t("tagline",{locale:"RO"})}<input name="taglineRo" maxLength={180} defaultValue={profile.taglineRo}/></label>
+            <label className="field">{t("tagline",{locale:"EN"})}<input name="taglineEn" maxLength={180} defaultValue={profile.taglineEn}/></label>
             <PhoneInput
               name="whatsappPhone"
               label={t("whatsappPhone")}
@@ -217,5 +234,34 @@ export function ProfileForm({ profile, canPublish = false }: { profile: ArtistPr
         <button className="primary shrink-0" disabled={pending}>{t(pending ? "working" : "save")}</button>
       </div>
     </form>
+    <details className="panel mt-6">
+      <summary className="cursor-pointer font-bold">{t("gallery")} · {profile.gallery.length}/6</summary>
+      <form className="mt-4 grid gap-4" onSubmit={e=>{
+        e.preventDefault();
+        const button=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement;
+        const data=new FormData(e.currentTarget);
+        data.set("action",button.name);data.set("mediaId",button.value);
+        if(button.name!=="add")data.delete("photo");
+        start(async()=>{
+          if(await galleryAction(profile.id,revision.current,data)) {
+            revision.current++;setResult("saved");(e.target as HTMLFormElement).reset();
+          } else setResult("invalid");
+        });
+      }}>
+        <fieldset disabled={dirty || pending} className="grid gap-3">
+          {profile.gallery.map((photo,i)=><div key={photo.id} className="flex items-center flex-wrap gap-4">
+            <Image loader={photoLoader} src={`/api/v1/photos/${photo.id}`} alt={photo.alt??""} width={90} height={70} />
+            {i>0 && <button name="first" value={photo.id} formNoValidate className="text-link">{t("moveFirst")}</button>}
+            <button name="remove" value={photo.id} formNoValidate className="text-link">{t("removePhoto")}</button>
+          </div>)}
+          {profile.gallery.length<6 && <>
+            <label className="field">{t("choosePhoto")}<input type="file" name="photo" required accept={photoTypes.join(",")}/></label>
+            <label className="field">{t("altText")}<input name="alt" required maxLength={250}/></label>
+            <button className="secondary" name="add">{t("addPhoto")}</button>
+          </>}
+        </fieldset>
+      </form>
+    </details>
+    </>
   );
 }

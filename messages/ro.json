@@ -132,7 +132,31 @@
     "conflict": "Profilul a fost modificat în altă fereastră. Copiază modificările tale, apoi reîncarcă pagina pentru a vedea ultima versiune.",
     "invalid": "Verifică toate câmpurile și folosește adrese web complete pentru linkuri.",
     "forbidden": "Nu ai acces. Autentifică-te din nou sau contactează un administrator.",
-    "failed": "A apărut o eroare. Încearcă din nou."
+    "failed": "A apărut o eroare. Încearcă din nou.",
+    "artistType": "Tip de artist",
+    "tagline": "Prezentare scurtă ({locale})",
+    "featured": "Ordine pe prima pagină (opțional)",
+    "suitable": "Evenimente",
+    "gallery": "Galerie",
+    "addPhoto": "Adaugă fotografie publică",
+    "removePhoto": "Șterge fotografia",
+    "moveFirst": "Mută prima",
+    "schedule": "Program",
+    "weekly": "Program săptămânal",
+    "exception": "Excepție pentru o zi",
+    "block": "Închis",
+    "open": "Deschis toată ziua",
+    "custom": "Anumite ore",
+    "saveHours": "Salvează programul",
+    "hoursHint": "Lasă ziua nebifată dacă nu ești disponibil. Orele de după miezul nopții pot aparține zilei următoare.",
+    "cutoff": "Începutul zilei",
+    "before": "Pregătire (min)",
+    "after": "Strângere (min)",
+    "travel": "Deplasare (min)",
+    "blockedEdit": "Modificarea nu este posibilă. Verifică programul și rezervările existente.",
+    "day": "Data",
+    "undo": "Revino la programul săptămânal",
+    "addHours": "Adaugă ore"
   },
   "Catalogue": {
     "title": "Artiști",
@@ -431,5 +455,13 @@
     "unverifiedLabel": "Așteaptă confirmarea e-mailului",
     "requestedInterval": "Interval dorit",
     "rateLimited": "Ai trimis mai multe cereri. Încearcă din nou în câteva minute."
+  },
+  "Types": {
+    "dj": "DJ",
+    "live_band": "Formație live",
+    "cover_band": "Trupă de coveruri",
+    "solo_vocalist": "Solist vocal",
+    "instrumentalist": "Instrumentist",
+    "ensemble": "Ansamblu muzical"
   }
 }

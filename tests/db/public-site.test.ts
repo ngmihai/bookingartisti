@@ -1,3 +1,4 @@
+import {saveSchedule} from "../../src/server/booking/schedules";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { afterAll, expect, test } from "vitest";
@@ -194,7 +195,7 @@ test("loadPublicPhoto serves only published artists' active profile photo", asyn
   try {
     await expect(db.transaction(async (tx) => {
       const [media] = await tx.insert(artistMedia).values({
-        artistId: ecouId, kind: "profile", storageKey: key, width: 64, height: 64, altText: "Ecou",
+        artistId: ecouId, kind: "profile", isPublic:true, storageKey: key, width: 64, height: 64, altText: "Ecou",
       }).returning({ id: artistMedia.id });
       await tx.update(artists).set({ profileImageId: media.id }).where(eq(artists.id, ecouId));
       expect(await loadPublicPhoto(tx, media.id)).not.toBeNull();
@@ -205,4 +206,18 @@ test("loadPublicPhoto serves only published artists' active profile photo", asyn
   } finally {
     await removePhoto(key);
   }
+});
+
+test("schedule ownership, revisions, adjacent day cutoffs and commitment protection",async()=>{
+  const end=new Error("rollback");
+  await expect(db.transaction(async tx=>{
+    const [live]=await tx.select().from(bookings).where(eq(bookings.reference,"DEMO-LIVE"));
+    const block={revision:0,kind:"blocked",date:live.eventDate};
+    expect(await saveSchedule(tx,artistActor,ecouId,block)).toBe(false);
+    expect(await saveSchedule(tx,artistActor,orbitaId,block)).toBe(false);
+    const change={...block,kind:"custom_intervals",windows:[{start:"16:00",end:"02:00"}]};
+    expect(await saveSchedule(tx,admin,orbitaId,change)).toBe(true);
+    expect(await saveSchedule(tx,admin,orbitaId,change)).toBe(false);
+    throw end;
+  })).rejects.toBe(end);
 });

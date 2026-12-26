@@ -24,7 +24,13 @@ const optionalMinGigMinutes = z.union([
   z.coerce.number().int().min(30).max(720).refine((value) => value % 30 === 0),
 ]).optional().transform((value) => (value === undefined || value === "" || value === null ? null : value));
 
+export const artistTypes = ["dj","live_band","cover_band","solo_vocalist","instrumentalist","ensemble"] as const;
 export const profileSchema = z.object({
+  artistType: z.union([z.enum(artistTypes),z.literal("")]).default(""),
+  featuredRank: z.union([z.literal(""),z.coerce.number().int().positive().max(9999)]).optional(),
+  taglineRo: z.string().trim().max(180).default(""),
+  taglineEn: z.string().trim().max(180).default(""),
+  eventTypes: z.array(z.uuid()).max(32).default([]).transform(ids=>[...new Set(ids)]),
   displayName,
   baseCity: z.string().trim().max(120).default(""),
   whatsappPhone: z.string().trim().max(32)

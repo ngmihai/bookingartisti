@@ -1,5 +1,6 @@
 "use server";
 
+import { saveSchedule } from "@/server/booking/schedules";
 import { writeAudit } from "@/server/audit";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -13,13 +14,14 @@ import { createArtist } from "@/server/artists";
 import { revokeArtistIcsToken, rotateArtistIcsToken } from "@/server/booking/ics";
 import { getDb } from "@/server/db";
 import { artists, users } from "@/server/db/schema";
-import { saveProfile, setArtistVisibility } from "@/server/profiles";
+import { changeGallery, saveProfile, setArtistVisibility } from "@/server/profiles";
 
 function revalidateArtistViews() {
   revalidatePath("/[locale]/dashboard", "layout");
   revalidatePath("/[locale]/artists", "page");
   revalidatePath("/[locale]/artists/[slug]", "page");
   revalidatePath("/sitemap.xml");
+  revalidatePath("/[locale]", "page");
 }
 
 export async function requestLink(form: FormData) {
@@ -99,7 +101,7 @@ export async function resendInvite(id: string) {
 export async function updateProfile(id: string, revision: number, form: FormData) {
   const actor = await getActor();
   if (!actor || !z.uuid().safeParse(id).success) return "forbidden";
-  const input = profileSchema.safeParse({ ...Object.fromEntries(form), genres: form.getAll("genres") });
+  const input = profileSchema.safeParse({ ...Object.fromEntries(form), eventTypes:form.getAll("eventTypes"), genres: form.getAll("genres") });
   if (!input.success || !z.int32().nonnegative().safeParse(revision).success) return "invalid";
   const photo = form.get("photo");
   try {
@@ -155,4 +157,28 @@ export async function revokeIcsTokenAction(artistId: string) {
   } catch {
     return { ok: false as const, code: "failed" as const };
   }
+}
+
+export async function galleryAction(id:string, revision:number, form:FormData) {
+  const actor=await getActor();
+  if(!actor || !z.uuid().safeParse(id).success || !Number.isSafeInteger(revision))return false;
+  const action=form.get("action"), file=form.get("photo"), mediaId=String(form.get("mediaId"));
+  const change=action==="add" && file instanceof File ? {action,file,alt:String(form.get("alt")??"")} as const :
+    (action==="remove"||action==="first") && z.uuid().safeParse(mediaId).success ? {action,mediaId} as const:null;
+  if(!change)return false;
+  try {
+    const ok=await changeGallery(getDb(),actor,id,revision,change);
+    if(ok)revalidateArtistViews();
+    return ok;
+  }catch{return false;}
+}
+
+export async function saveHoursAction(id:string, raw:unknown) {
+  const actor=await getActor();
+  if(!actor || !z.uuid().safeParse(id).success)return false;
+  try{
+    const ok=await saveSchedule(getDb(),actor,id,raw);
+    if(ok)revalidateArtistViews();
+    return ok;
+  }catch{return false;}
 }

@@ -4,7 +4,7 @@ import Image, { type ImageLoaderProps } from "next/image";
 import { artistInitials } from "@/artist-initials";
 
 export function photoLoader({ src, width }: ImageLoaderProps) {
-  return `${src}?w=${width <= 128 ? 128 : width <= 256 ? 256 : 512}`;
+  return `${src}?w=${width <= 128 ? 128 : width <= 256 ? 256 : width <= 512 ? 512 : width <= 1024 ? 1024 : 1600}`;
 }
 
 export function ArtistAvatar({

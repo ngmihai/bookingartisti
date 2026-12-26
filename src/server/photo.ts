@@ -5,14 +5,16 @@ import sharp from "sharp";
 import { maxPhotoBytes, photoTypes } from "../artist-schema";
 import { localDemo } from "./config";
 
-export async function preparePhoto(file: File) {
+export async function preparePhoto(file: File, mode: "profile" | "gallery" | "avatar" = "avatar") {
   if (!file.size || file.size > maxPhotoBytes || !photoTypes.includes(file.type)) return null;
   try {
     const image = sharp(await file.arrayBuffer(), { limitInputPixels: 20_000_000, failOn: "warning" });
     const meta = await image.metadata();
     if (`image/${meta.format}` !== file.type || (meta.pages ?? 1) !== 1) return null;
     // Apply EXIF orientation before cropping. Sharp strips metadata on output.
-    return await image.autoOrient().resize(512, 512, { fit: "cover" }).webp({ quality: 85 }).toBuffer();
+    const size = mode === "gallery" ? 1600 : mode === "profile" ? 1024 : 512;
+    return await image.autoOrient().resize(size,size,{fit:mode==="gallery"?"inside":"cover",withoutEnlargement:true})
+      .webp({quality:85}).toBuffer();
   } catch {
     return null;
   }
