@@ -24,4 +24,11 @@ test("search stays bilingual and fits small screens", async ({ page }) => {
     "href",
     new RegExp("date=" + date),
   );
+  await page.getByRole("link", { name: /Ecou Demo/ }).click();
+  await expect(
+    page
+      .locator("button[aria-pressed=true]")
+      .filter({ hasText: String(Number(date.slice(-2))) })
+      .first(),
+  ).toBeVisible();
 });

@@ -51,7 +51,7 @@ test("end-to-end M5 booking flow: inquiry -> artist token confirm -> contract PD
     // 1. Visitor browses demo-ecou calendar, picks an interval, fills details, reviews and submits an inquiry.
     await page.goto(`/artisti/demo-ecou?month=${satMonth}`);
     await page.getByRole("button", { name: new RegExp(`^${satDay} Disponibil$`) }).click();
-    await page.getByRole("button", { name: /Continuă cu acest interval/ }).click();
+    await page.getByRole("button", { name: /Continuă cu aceste ore/ }).click();
 
     await page.getByLabel("Nume complet").fill("Andrei Popescu");
     await page.getByLabel("Adresă de e-mail").fill(clientEmail);

@@ -116,7 +116,7 @@ test("end-to-end M6 waitlist flow, cron sweep auth, offer claim and My Bookings 
     expect(claimUrl).toBeTruthy();
 
     await page.goto(claimUrl!);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Revendică intervalul eliberat");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Rezervă orele eliberate");
     await page.getByLabel("Orașul evenimentului").fill("Sibiu");
     await page.getByLabel("Locație / sală (opțional)").fill("Centrul Cultural");
     await page.getByRole("button", { name: "Revendică și trimite solicitarea" }).click();

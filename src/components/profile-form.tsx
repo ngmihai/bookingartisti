@@ -256,7 +256,7 @@ export function ProfileForm({ profile, eventTypes, canPublish = false }: { event
           </div>)}
           {profile.gallery.length<6 && <>
             <label className="field">{t("choosePhoto")}<input type="file" name="photo" required accept={photoTypes.join(",")}/></label>
-            <label className="field">{t("altText")}<input name="alt" required maxLength={250}/></label>
+            <label className="field">{t("galleryAlt")}<input name="alt" required maxLength={250}/></label>
             <button className="secondary" name="add">{t("addPhoto")}</button>
           </>}
         </fieldset>

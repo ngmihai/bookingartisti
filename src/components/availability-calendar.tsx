@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { joinWaitlistAction, submitInquiryAction } from "@/app/booking-actions";
 import { noPasswordManager } from "@/form-attrs";
 import { Link, useRouter } from "@/i18n/navigation";
+import {localInstant} from "@/server/booking/event-day";
 import { isNextLocalDay, slotChoices } from "@/server/booking/choices";
 import type { DateStatus, Interval } from "@/server/booking/intervals";
 import { PhoneInput } from "./phone-input";
@@ -49,8 +50,9 @@ function Chevron({ direction }: { direction: "left" | "right" }) {
 
 export function AvailabilityCalendar({
   slug, artistName, month, today, leadingDays = [], days, trailingDays = [], stepMinutes, minMinutes, previousMonth, nextMonth,
-  eventTypes, waitlistEnabled = true, turnstileSiteKey,
+  initialDate, initialCity, initialEvent, inquiryHours, eventTypes, waitlistEnabled = true, turnstileSiteKey,
 }: {
+  initialDate?:string;initialCity?:string;initialEvent?:string;inquiryHours:number;
   slug: string;
   artistName: string;
   month: string;
@@ -72,15 +74,18 @@ export function AvailabilityCalendar({
   const locale = useLocale() as "ro" | "en";
   const router = useRouter();
   const [stepIndex, setStepIndex] = useState<1 | 2 | 3>(1);
-  const [active, setActive] = useState<string | null>(null);
+  const [active, setActive] = useState<string | null>(initialDate??null);
+  const [resetKey,resetWidget]=useState(0);
+  const [waitWindow,chooseWaitWindow]=useState(0);
+  const sheet=useRef<HTMLDialogElement>(null);
   const [drafts, setDrafts] = useState<Record<string, { start: number; end: number }>>({});
   const [selected, setSelected] = useState<Record<string, SelectedInterval>>({});
   const [formValues, setFormValues] = useState({
     clientName: "",
     clientEmail: "",
     clientPhone: "",
-    eventTypeId: eventTypes[0]?.id ?? "",
-    locationCity: "",
+    eventTypeId: eventTypes.find(e=>e.key===initialEvent)?.id??eventTypes[0]?.id ?? "",
+    locationCity: initialCity??"",
     locationVenue: "",
     message: "",
   });
@@ -109,6 +114,18 @@ export function AvailabilityCalendar({
   const selectedEntries = Object.entries(selected).sort(([, a], [, b]) => a.start - b.start);
   const effectiveStep: 1 | 2 | 3 = stepIndex > 1 && selectedEntries.length === 0 && !waitlistFallbackSlot ? 1 : stepIndex;
   const sheetVisible = sheetOpen && effectiveStep === 1 && selectedEntries.length > 0;
+  useEffect(()=>{
+    if(initialDate)details.current?.scrollIntoView({block:"start"});
+  },[initialDate]);
+  useEffect(()=>{
+    const dialog=sheet.current;
+    if(!sheetVisible||!dialog)return;
+    dialog.showModal();
+    const media=window.matchMedia("(min-width:1024px)");
+    const close=()=>{if(media.matches)setSheetOpen(false)};
+    media.addEventListener("change",close);
+    return ()=>{media.removeEventListener("change",close);dialog.close()};
+  },[sheetVisible]);
   const selectedEventType = eventTypes.find((type) => type.id === formValues.eventTypeId) ?? eventTypes[0];
 
   useEffect(() => () => {
@@ -156,6 +173,7 @@ export function AvailabilityCalendar({
   }
 
   function choose(date: string) {
+    chooseWaitWindow(0);
     setActive(date);
     setWaitlistErrorKey(null);
     setWaitlistJoined((prev) => (prev?.date === date ? prev : null));
@@ -208,8 +226,23 @@ export function AvailabilityCalendar({
         router.push({ pathname: "/booking/[token]", params: { token: result.shareToken } });
         return;
       }
-      if (result.code === "slot_taken" && waitlistEnabled && slots[0]) {
-        setWaitlistFallbackSlot(slots[0]);
+      resetWidget(k=>k+1);
+      if (result.code === "slot_taken") {
+        const dates=[...new Set(slots.map(s=>s.eventDate))];
+        const fresh=await Promise.all(dates.map(async date=>{
+          const query=new URLSearchParams({date,city:formValues.locationCity});
+          try{
+            const res=await fetch(`/api/v1/artists/${encodeURIComponent(slug)}/availability?${query}`,{cache:"no-store"});
+            if(res.ok)return await res.json() as {date:string;free:Interval[]};
+          }catch{/* Keep the original choices on network failure. */}
+          return null;
+        }));
+        const conflicts=slots.filter(slot=>{
+          const day=fresh.find(d=>d?.date===slot.eventDate);
+          return day && !day.free.some(w=>w.start<=slot.start&&slot.end<=w.end);
+        });
+        if(waitlistEnabled&&conflicts.length)setWaitlistFallbackSlot(conflicts[0]);
+        router.refresh();
       }
       const map: Record<string, string> = {
         slot_taken: "slotTaken",
@@ -231,6 +264,7 @@ export function AvailabilityCalendar({
     const payload = {
       artistSlug: slug,
       slot,
+      locationCity:String(form.get("locationCity")||formValues.locationCity)||undefined,
       clientName: String(form.get("clientName") ?? ""),
       clientEmail: String(form.get("clientEmail") ?? ""),
       clientPhone: String(form.get("clientPhone") ?? ""),
@@ -257,11 +291,12 @@ export function AvailabilityCalendar({
         rate_limited: "rateLimited",
         bot_check_failed: "botCheckFailed",
       };
+      resetWidget(k=>k+1);
       setWaitlistErrorKey(map[result.code] ?? "failed");
     });
   }
 
-  const monthLink = (target: string) => ({ pathname: "/artists/[slug]", params: { slug }, query: { month: target } }) as const;
+  const monthLink = (target: string) => ({ pathname: "/artists/[slug]", params: { slug }, query: { month: target,city:initialCity,eventType:initialEvent } }) as const;
   const openWaitlistWindows = open?.openWindows ?? [];
   const showWaitlistPanel = Boolean(
     open
@@ -270,7 +305,7 @@ export function AvailabilityCalendar({
     && openWaitlistWindows.length > 0
     && (open.status === "pending" || (open.status === "unavailable" && open.hasConfirmedBlock)),
   );
-  const waitlistFirstWindow = open && showWaitlistPanel ? openWaitlistWindows[0] : null;
+  const waitlistFirstWindow = open && showWaitlistPanel ? openWaitlistWindows[waitWindow]??openWaitlistWindows[0] : null;
   const waitlistDraft = open && waitlistFirstWindow ? draftFor(open.date, waitlistFirstWindow, "wl:", true) : null;
 
   const freeDrafts = open
@@ -385,7 +420,7 @@ export function AvailabilityCalendar({
     <div className="panel hidden gap-3 text-sm lg:grid">
       <h4 className="font-bold tracking-tight">{tb("howItWorksTitle")}</h4>
       <ol className="grid gap-2.5 text-muted">
-        {[tb("howItWorks1"), tb("howItWorks2"), tb("howItWorks3")].map((text, index) => (
+        {[tb("howItWorks1",{hours:inquiryHours}), tb("howItWorks2"), tb("howItWorks3")].map((text, index) => (
           <li key={text} className="flex items-start gap-2.5">
             <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-control text-xs font-bold text-ink">
               {index + 1}
@@ -648,7 +683,10 @@ export function AvailabilityCalendar({
                           const presetMinutes = Array.from(new Set([minMinutes, 60, 120, 180, 240]))
                             .filter((m) => m >= minMinutes && m < windowMinutes && m % stepMinutes === 0)
                             .slice(0, 4);
-                          const showFullWindowChip = windowMinutes > minMinutes;
+                          const date=Temporal.PlainDate.from(open.date);
+                          const evening={start:localInstant(date,"18:00"),end:localInstant(date,"23:00")};
+                          const canEvening=draft.choices.some(c=>c.start===evening.start&&c.ends.includes(evening.end));
+                          const showFullWindowChip = windowMinutes > minMinutes && draft.choices[0].ends.includes(window.end);
                           const isFullWindow = start === draft.choices[0].start && end === window.end;
                           return (
                             <>
@@ -658,6 +696,8 @@ export function AvailabilityCalendar({
                               </div>
                               {(presetMinutes.length > 0 || showFullWindowChip) && (
                                 <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label={t("quickDurations")}>
+                                  {canEvening&&<button type="button" className="duration-chip" aria-pressed={start===evening.start&&end===evening.end}
+                                    onClick={()=>setDrafts(current=>({...current,[draft.key]:evening}))}>{t("evening")}</button>}
                                   {presetMinutes.map((mins) => {
                                     const presetMs = mins * 60_000;
                                     const activeChip = end - start === presetMs && !(isFullWindow && !showFullWindowChip);
@@ -772,6 +812,12 @@ export function AvailabilityCalendar({
                           >
                             <div>
                               <h4 className="font-bold tracking-tight">{tw("joinTitle")}</h4>
+                              {openWaitlistWindows.length>1&&<label className="field">{t("waitWindows")}
+                               <select value={waitWindow} onChange={e=>chooseWaitWindow(Number(e.target.value))}>
+                                {openWaitlistWindows.map((w,i)=><option value={i} key={w.start}>{range(w.start,w.end,open.date)}</option>)}
+                               </select>
+                              </label>}
+                              <label className="field">{tb("city")}<input name="locationCity" minLength={2} maxLength={120} defaultValue={formValues.locationCity}/></label>
                               <p className="mt-1 text-xs text-muted">{tw("joinHint")}</p>
                             </div>
                             <div className="grid grid-cols-2 gap-3">
@@ -817,7 +863,7 @@ export function AvailabilityCalendar({
                                 required
                               />
                               <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hp-field" />
-                              {turnstileSiteKey && <TurnstileWidget siteKey={turnstileSiteKey} />}
+                              {turnstileSiteKey && <TurnstileWidget resetKey={resetKey} siteKey={turnstileSiteKey} />}
                               {waitlistErrorKey && (
                                 <div role="alert" className="grid gap-1 text-sm font-semibold text-accent">
                                   <p>
@@ -887,17 +933,9 @@ export function AvailabilityCalendar({
               </div>
 
               {sheetVisible && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px] lg:hidden"
-                    aria-hidden="true"
-                    onClick={() => setSheetOpen(false)}
-                  />
-                  <div
-                    role="dialog"
-                    aria-modal="true"
+                  <dialog ref={sheet} onCancel={()=>setSheetOpen(false)}
                     aria-label={t("selection")}
-                    className="fixed inset-x-0 bottom-0 z-50 max-h-[75svh] overflow-y-auto rounded-t-3xl border-t border-rule bg-surface p-5 shadow-2xl lg:hidden"
+                    className="fixed inset-x-0 top-auto bottom-0 m-0 w-full max-w-none text-ink backdrop:bg-black/50 z-50 max-h-[75svh] overflow-y-auto rounded-t-3xl border-t border-rule bg-surface p-5 shadow-2xl lg:hidden"
                   >
                     <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-rule" aria-hidden="true" />
                     <div className="flex items-center justify-between gap-3">
@@ -922,8 +960,7 @@ export function AvailabilityCalendar({
                     <button type="button" className="primary mt-5 w-full" onClick={() => goToStep(2)}>
                       {t("continueToDetails")} <span aria-hidden="true">→</span>
                     </button>
-                  </div>
-                </>
+                  </dialog>
               )}
             </>
           )}
@@ -1198,7 +1235,7 @@ export function AvailabilityCalendar({
                   <p className="text-xs text-muted">{t("timezone")}</p>
 
                   <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hp-field" />
-                  {turnstileSiteKey && <TurnstileWidget siteKey={turnstileSiteKey} />}
+                  {turnstileSiteKey && <TurnstileWidget resetKey={resetKey} siteKey={turnstileSiteKey} />}
                   {errorKey && (
                     <p role="alert" className="text-sm font-semibold text-accent">{tb(errorKey as "failed")}</p>
                   )}
@@ -1240,7 +1277,7 @@ export function AvailabilityCalendar({
                   required
                 />
                 <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hp-field" />
-                {turnstileSiteKey && <TurnstileWidget siteKey={turnstileSiteKey} />}
+                {turnstileSiteKey && <TurnstileWidget resetKey={resetKey} siteKey={turnstileSiteKey} />}
                 {waitlistErrorKey && (
                   <div role="alert" className="grid gap-1 text-sm font-semibold text-accent">
                     <p>

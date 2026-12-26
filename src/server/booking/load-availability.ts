@@ -202,6 +202,7 @@ export async function loadMonthAvailability(
 
   return {
     month,
+    inquiryHours:artist.inquiryHours,
     today,
     minGigMinutes: schedules[offset].schedule.minGigMinutes,
     slotStepMinutes: schedules[offset].schedule.slotStepMinutes,
@@ -215,6 +216,7 @@ export async function loadMonthAvailability(
 function scheduleSettings(db:Reader,ids:string[]) {
   return db.select({
     id: artists.id,
+    inquiryHours:sql<number>`coalesce(${artistSettings.inquiryHours},${globalSettings.inquiryHours})`,
     showGigCity: artistSettings.showGigCity,
     waitlistEnabled: artistSettings.waitlistEnabled,
     global: {
