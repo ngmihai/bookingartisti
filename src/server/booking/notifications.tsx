@@ -1,3 +1,4 @@
+import {approvalDelivery} from "../mcp/delegation";
 import { render } from "@react-email/render";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Locale } from "next-intl";
@@ -85,6 +86,8 @@ export function dueOutbox() {
 }
 
 export async function dispatchOutbox(db: TxWriter, ids: readonly string[]) {
+  const deferred=approvalDelivery.getStore();
+  if(deferred){for(const id of ids)deferred.add(id);return {sent:0,failed:0};}
   if (!ids.length) return { sent: 0, failed: 0 };
   const claimId = crypto.randomUUID();
   const rows = await db.update(notificationOutbox).set({

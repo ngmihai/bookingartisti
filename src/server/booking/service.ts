@@ -1,3 +1,4 @@
+import {approvalDelivery} from "../mcp/delegation";
 import { localDemo } from "../config";
 import { deliveryToken } from "./crypto";
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
@@ -100,7 +101,7 @@ export async function createInquiry(
   const canonicalEmail = normalizeEmailForMatch(input.clientEmail);
   const normalizedPhone = normalizePhoneForMatch(input.clientPhone);
 
-  const humanOk = await verifyTurnstile(input.turnstileToken, ctx.ip);
+  const humanOk = approvalDelivery.getStore() !== undefined || await verifyTurnstile(input.turnstileToken, ctx.ip);
   if (!humanOk) return { ok: false, code: "bot_check_failed" };
 
   const outboxIds: string[] = [];
@@ -190,7 +191,7 @@ export async function createInquiry(
         locationCity: input.locationCity,
         locationVenue: input.locationVenue || null,
         status: "inquiry",
-        source: "web",
+        source: approvalDelivery.getStore() ? "mcp" : "web",
         details: input.message ? { message: input.message } : {},
         inquirySentAt: nowDate,
       }).returning({ id: bookings.id });

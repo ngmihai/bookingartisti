@@ -570,3 +570,20 @@ export const mcpConnections=pgTable("mcp_connections",{
   clientId:text("client_id").notNull().references(()=>oauthClient.clientId),
   scopes:text().array().notNull(),createdAt:instant().defaultNow().notNull(),revokedAt:instant(),
 },t=>[uniqueIndex("active_mcp_connection").on(t.userId,t.clientId).where(sql`${t.revokedAt} IS NULL`)]);
+
+export const mcpProposals = pgTable("mcp_proposals",{
+  id:id(),connectionId:uuid("connection_id").notNull().references(()=>mcpConnections.id),
+  userId:uuid("user_id").notNull().references(()=>users.id),
+  tool:text().notNull(),reason:text().notNull(),payload:jsonb().notNull(),
+  digest:text().notNull(),expected:jsonb().notNull(),
+  createdAt:instant().defaultNow().notNull(),expiresAt:instant().notNull(),
+  status:text({enum:["pending","approved","rejected"]}).notNull().default("pending"),
+  decidedAt:instant(),
+},t=>[index("agency_pending").on(t.userId,t.status,t.expiresAt),
+  check("proposal_status",sql`${t.status} in ('pending','approved','rejected')`)]);
+export const mcpIdempotency=pgTable("mcp_idempotency",{
+  connectionId:uuid("connection_id").notNull().references(()=>mcpConnections.id),
+  keyHash:text("key_hash").notNull(),requestHash:text("request_hash").notNull(),
+  proposalId:uuid("proposal_id").notNull().unique().references(()=>mcpProposals.id),
+  receipt:jsonb(),
+},t=>[primaryKey({columns:[t.connectionId,t.keyHash]})]);

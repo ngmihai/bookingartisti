@@ -166,6 +166,10 @@ test("invite, private draft, image, account theme and artist isolation", async (
         if (/^[a-f0-9-]{36}\.webp$/.test(row.storage_key)) await rm(`.local-media/${row.storage_key}`, { force: true });
       }
     }
+    if(process.env.TEST_AGENCY==="true"){
+      await sql`delete from mcp_idempotency where proposal_id in (select id from mcp_proposals where user_id in (select id from users where email=${adminEmail}))`;
+      await sql`delete from mcp_proposals where user_id in (select id from users where email=${adminEmail})`;
+    }
     if(process.env.TEST_AGENCY==="true")await sql`delete from mcp_connections where user_id in (select id from users where email=${adminEmail})`;
     await sql`DELETE FROM users WHERE email IN (${email}, ${adminEmail})`;
     await sql.end();

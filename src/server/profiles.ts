@@ -80,7 +80,7 @@ async function discardPhoto(key: string, artistId: string) {
 }
 
 export async function saveProfile(
-  db: Database, actor: Actor, id: string, revision: number, input: ProfileInput, file?: File,
+  db: Writer, actor: Actor, id: string, revision: number, input: ProfileInput, file?: File,
 ) {
   const scope = artistScope(actor, id);
   const [artist] = await db.select({ photoId: artists.profileImageId, revision: artists.profileRevision })

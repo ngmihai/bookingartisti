@@ -113,6 +113,13 @@
       "when": 1798278827309,
       "tag": "0015_agency_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798279092158,
+      "tag": "0016_agency_proposals",
+      "breakpoints": true
     }
   ]
 }

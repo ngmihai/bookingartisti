@@ -532,6 +532,27 @@
     "allow": "Permite accesul",
     "deny": "Refuză",
     "revoke": "Revocă accesul",
-    "failed": "Cererea nu mai este valabilă. Încearcă din nou."
+    "failed": "Cererea nu mai este valabilă. Încearcă din nou.",
+    "review": "Modificări de verificat",
+    "warning": "Aprobarea aplică schimbarea imediat și poate trimite mesaje. Verifică datele și sumele înainte de a continua.",
+    "approve": "Aprobă și aplică",
+    "reject": "Respinge",
+    "approved": "Modificarea a fost aplicată.",
+    "rejected": "Propunere respinsă.",
+    "link": "Deschide pagina clientului",
+    "before": "Situația actuală",
+    "after": "Modificare propusă",
+    "expires": "Expiră la {time}",
+    "propose_booking": "Trimite o cerere nouă",
+    "confirm_inquiry": "Acceptă cererea",
+    "decline_inquiry": "Refuză cererea",
+    "cancel_booking": "Anulează rezervarea",
+    "mark_avans_paid": "Înregistrează avansul primit",
+    "extend_hold": "Prelungește termenul",
+    "create_share_link": "Înlocuiește linkul clientului",
+    "promote_waitlist_entry": "Oferă orele persoanei din listă",
+    "set_date_override": "Schimbă programul zilei",
+    "update_weekly_availability": "Înlocuiește programul săptămânal",
+    "update_artist_profile": "Modifică profilul artistului"
   }
 }

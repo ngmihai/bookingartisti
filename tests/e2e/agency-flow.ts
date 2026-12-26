@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { expect, type Page, type APIRequestContext } from "@playwright/test";
 
 export async function checkAgency(page: Page, client: APIRequestContext) {
@@ -59,6 +59,41 @@ export async function checkAgency(page: Page, client: APIRequestContext) {
   expect(Array.isArray(tools)).toBe(true);
   const summary = await call("tools/call", { name: "get_agency_summary", arguments: {} });
   expect((await summary.json()).result?.isError).toBeFalsy();
+  if (process.env.MCP_WRITES_ENABLED === "true") {
+    expect(tools).toHaveLength(19);
+    const get = async (name: string, args: object) => {
+      const response = await call("tools/call", { name, arguments: args });
+      const { result } = await response.json();
+      return result?.isError ? null : JSON.parse(result.content[0].text);
+    };
+    const artist = await get("get_artist_profile", { slug: "demo-ecou" });
+    const proposal = {
+      idempotency_key: randomUUID(),
+      reason: "Review profile tagline",
+      change: {
+        artistId: artist.id,
+        revision: artist.profileRevision,
+        patch: { taglineEn: "Songs for friends" },
+      },
+    };
+    const first = await get("update_artist_profile", proposal);
+    expect(first?.status).toBe("pending");
+    expect((await get("update_artist_profile", proposal))?.proposalId).toBe(first.proposalId);
+    expect(await get("update_artist_profile", { ...proposal, reason: "Different request" })).toBeNull();
+    expect((await get("get_artist_profile", { slug: "demo-ecou" })).profileRevision).toBe(
+      artist.profileRevision,
+    );
+    await page.goto("/en/dashboard/agency");
+    await page.getByRole("button", { name: "Approve and apply" }).click();
+    await expect(page.getByText("Change applied.")).toBeVisible();
+    expect((await get("update_artist_profile", proposal))?.status).toBe("approved");
+    const updated = await get("get_artist_profile", { slug: "demo-ecou" });
+    expect(updated.profileRevision).toBe(artist.profileRevision + 1);
+    expect(updated.name).toBe(artist.name);
+    expect(updated.artistType).toBe(artist.artistType);
+    expect(updated.city).toBe(artist.city);
+    expect(await get("update_artist_profile", { ...proposal, idempotency_key: randomUUID() })).toBeNull();
+  }
   await page.goto("/en/dashboard/agency");
   await page.getByRole("button", { name: "Revoke access" }).click();
   await expect.poll(async () => (await call("tools/list", {})).status()).toBe(401);

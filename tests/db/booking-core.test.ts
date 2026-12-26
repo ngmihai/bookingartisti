@@ -400,3 +400,62 @@ test("lazy expiry, decline, cancel, interval adjustment, hold extension and sens
     }
   }
 });
+
+test("MCP inquiry commits only with signed-in approval and returns a replay-safe private receipt",async()=>{
+ const {vi}=await import("vitest");
+ vi.stubEnv("MCP_ENABLED","true");
+ vi.stubEnv("MCP_WRITES_ENABLED","true");
+ vi.stubEnv("BETTER_AUTH_URL","http://localhost:3100");
+ const {oauthClient,mcpConnections,mcpProposals,mcpIdempotency}=await import("../../src/server/db/schema");
+ const {propose,decide}=await import("../../src/server/mcp/proposals");
+ const {readTool}=await import("../../src/server/mcp/read");
+ const clientId=crypto.randomUUID();
+ await db.insert(oauthClient).values({clientId,disabled:false,redirectUris:["https://example.invalid/return"]});
+ const scopes=["agency:read","agency:propose"];
+ const [connection]=await db.insert(mcpConnections).values({userId:admin.id,clientId,scopes}).returning();
+ const principal={userId:admin.id,connectionId:connection.id,scopes};
+ const ids:string[]=[];
+ try{
+  const date=futureSaturday(29);
+  const event=(await listEventTypes(db,"ro"))[0];
+  const args={idempotency_key:crypto.randomUUID(),reason:"Confirm event request",change:{
+   artistSlug:"demo-orbita",locale:"ro",eventTypeId:event.id,locationCity:"Cluj",
+   slots:[{start:bucharestMs(date,"18:00"),end:bucharestMs(date,"20:00"),eventDate:date}]}};
+  await expect(propose({...principal,scopes:["agency:read"]},"propose_booking",args)).rejects.toThrow();
+  await expect(propose(principal,"propose_booking",{...args,change:{...args.change,clientName:"Forbidden"}})).rejects.toThrow();
+  const [confirmed]=await db.select({id:bookings.id}).from(bookings).where(eq(bookings.reference,"DEMO-LIVE"));
+  await expect(propose(principal,"cancel_booking",{...args,change:{bookingId:confirmed.id}})).rejects.toThrow();
+  const pending=await propose(principal,"propose_booking",args);
+  const key={proposalId:pending.proposalId,idempotency_key:args.idempotency_key};
+  expect((await propose(principal,"commit_booking",key)).status).toBe("pending");
+  const [row]=await db.select().from(mcpProposals).where(eq(mcpProposals.id,pending.proposalId));
+  const contact={clientName:"Sample Client",clientPhone:"+40700000012",clientEmail:"mcp-booking@example.invalid"};
+  await expect(decide(orbitaActor,row.id,row.digest,true,contact)).rejects.toThrow();
+  await expect(decide(admin,row.id,"altered",true,contact)).rejects.toThrow();
+  await expect(decide(admin,row.id,row.digest,true,{})).rejects.toThrow();
+  const race=await Promise.allSettled([1,2].map(()=>decide(admin,row.id,row.digest,true,contact)));
+  expect(race.filter(r=>r.status==="fulfilled")).toHaveLength(1);
+  const approved=await propose(principal,"commit_booking",key);
+  expect(approved.status).toBe("approved");
+  const {bookingId}=approved.receipt as {bookingId:string};
+  ids.push(bookingId);
+  const [booked]=await db.select({source:bookings.source,status:bookings.status}).from(bookings).where(eq(bookings.id,bookingId));
+  expect(booked).toEqual({source:"mcp",status:"inquiry"});
+  const safe=JSON.stringify([approved,row,await readTool("get_booking_details",{bookingId})]);
+  for(const value of [...Object.values(contact),"shareToken","sensitiveValues","shareUrl"])expect(safe.includes(value)).toBe(false);
+  const events=await db.select().from(auditLog).where(eq(auditLog.proposalId,row.id));
+  expect(events.some(e=>e.entityId===bookingId)).toBe(true);
+  expect(events.every(e=>e.actorType==="ai"&&e.actorId===connection.id&&e.onBehalfOf===admin.id&&e.reason===args.reason)).toBe(true);
+  const cancel=await propose(principal,"cancel_booking",{...args,idempotency_key:crypto.randomUUID(),change:{bookingId}});
+  const [p]=await db.select().from(mcpProposals).where(eq(mcpProposals.id,cancel.proposalId));
+  await db.update(mcpConnections).set({revokedAt:new Date()}).where(eq(mcpConnections.id,connection.id));
+  await expect(decide(admin,p.id,p.digest,true,{})).rejects.toThrow();
+ }finally{
+  await cleanupBookings(ids);
+  await db.delete(mcpIdempotency).where(eq(mcpIdempotency.connectionId,connection.id));
+  await db.delete(mcpProposals).where(eq(mcpProposals.connectionId,connection.id));
+  await db.delete(mcpConnections).where(eq(mcpConnections.id,connection.id));
+  await db.delete(oauthClient).where(eq(oauthClient.clientId,clientId));
+  vi.unstubAllEnvs();
+ }
+});

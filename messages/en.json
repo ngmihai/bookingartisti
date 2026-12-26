@@ -532,6 +532,27 @@
     "allow": "Allow access",
     "deny": "Deny",
     "revoke": "Revoke access",
-    "failed": "This request is no longer valid. Try again."
+    "failed": "This request is no longer valid. Try again.",
+    "review": "Changes to review",
+    "warning": "Approval applies this change immediately and may send messages. Check the details and amounts first.",
+    "approve": "Approve and apply",
+    "reject": "Reject",
+    "approved": "Change applied.",
+    "rejected": "Proposal rejected.",
+    "link": "Open client page",
+    "before": "Current state",
+    "after": "Proposed change",
+    "expires": "Expires at {time}",
+    "propose_booking": "Send new inquiry",
+    "confirm_inquiry": "Accept inquiry",
+    "decline_inquiry": "Decline inquiry",
+    "cancel_booking": "Cancel booking",
+    "mark_avans_paid": "Record deposit received",
+    "extend_hold": "Extend deadline",
+    "create_share_link": "Replace client link",
+    "promote_waitlist_entry": "Offer hours to waiting client",
+    "set_date_override": "Change daily schedule",
+    "update_weekly_availability": "Replace weekly schedule",
+    "update_artist_profile": "Edit artist profile"
   }
 }

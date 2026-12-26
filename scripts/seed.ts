@@ -61,6 +61,7 @@ void databaseTask("Seed", async (db) => {
         target: artists.id,
         set: {
           displayName: performer.displayName, baseCity: performer.baseCity,
+          artistType: performer.genre==="jazz"?"live_band":"solo_vocalist", featuredRank: performer.genre==="jazz"?1:2,
           whatsappPhone: performer.whatsappPhone, isPublic: true,
         },
       });
