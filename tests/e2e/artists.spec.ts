@@ -88,7 +88,7 @@ test("invite, private draft, image, account theme and artist isolation", async (
     await artist.getByLabel("Website", { exact: true }).fill("https://example.invalid/");
     const buffer = await sharp({ create: { width: 300, height: 220, channels: 3, background: "#ff5023" } })
       .jpeg().toBuffer();
-    await artist.locator("input[type=file]").setInputFiles({ name: "demo.jpg", mimeType: "image/jpeg", buffer });
+    await artist.locator("input[type=file]:not([required])").setInputFiles({ name: "demo.jpg", mimeType: "image/jpeg", buffer });
     await expect(artist.getByLabel("Photo description")).toHaveJSProperty("required", true);
     await artist.getByLabel("Photo description").fill("Studio artwork");
     await artist.getByRole("button", { name: "Save profile" }).click();
@@ -100,7 +100,7 @@ test("invite, private draft, image, account theme and artist isolation", async (
     const path = `/api/v1/photos/${original.id}`;
     expect((await request.get(path)).status()).toBe(404);
     expect((await page.request.get(path)).status()).toBe(200);
-    await artist.locator("input[type=file]").setInputFiles({ name: "replacement.jpg", mimeType: "image/jpeg", buffer });
+    await artist.locator("input[type=file]:not([required])").setInputFiles({ name: "replacement.jpg", mimeType: "image/jpeg", buffer });
     await artist.getByRole("button", { name: "Save profile" }).click();
     await expect(artist.getByText("Profile saved", { exact: true })).toBeVisible();
     expect((await artist.request.get(path)).status()).toBe(404);

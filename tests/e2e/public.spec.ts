@@ -89,7 +89,7 @@ test("visitors can browse published artists, partial gig cities, pending days an
 
     // Unknown genre yields empty state and noindex metadata.
     await page.goto("/artisti?genre=nonexistent-genre");
-    await expect(page.getByText("Niciun artist publicat")).toBeVisible();
+    await expect(page.getByText(/Nu am găsit artiști/)).toBeVisible();
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 
     expect((await page.goto("/artisti/missing-artist"))?.status()).toBe(404);

@@ -2,9 +2,9 @@
   "Home": {
     "brand": "BookingArtisti",
     "metadataTitle": "BookingArtisti",
-    "status": "Artiști",
-    "heading": "Pregătim <line>scena<accent>.</accent></line>",
-    "description": "Descoperă artiști, verifică datele libere și alege un interval pentru evenimentul tău.",
+    "status": "Muzică pentru evenimentul tău",
+    "heading": "Găsește artistul <line>potrivit<accent>.</accent></line>",
+    "description": "De la prima piesă la ultimul dans. Alege cine cântă și vezi când e liber.",
     "copyright": "© {year} BookingArtisti.com",
     "dashboard": "Panou de control",
     "dashboardShort": "Panou",
@@ -19,7 +19,13 @@
     "errorTitle": "Pagina nu a putut fi încărcată",
     "errorDescription": "A apărut o problemă temporară la conectarea cu serverul. Încearcă din nou în câteva secunde.",
     "retry": "Încearcă din nou",
-    "backHome": "Înapoi la prima pagină"
+    "backHome": "Înapoi la prima pagină",
+    "featured": "În prim-plan",
+    "how": "Cum rezervi",
+    "one": "Alegi artistul, data și orele.",
+    "two": "Trimiți cererea și aștepți răspunsul artistului.",
+    "three": "Semnezi contractul și plătești avansul.",
+    "all": "Toți artiștii"
   },
   "Language": {
     "label": "Limbă",
@@ -32,7 +38,8 @@
     "label": "Temă",
     "light": "Deschisă",
     "dark": "Închisă",
-    "error": "Tema nu a putut fi salvată."
+    "error": "Tema nu a putut fi salvată.",
+    "system": "Urmează dispozitivul"
   },
   "Mail": {
     "loginSubject": "Autentificare pe BookingArtisti",
@@ -161,7 +168,7 @@
   "Catalogue": {
     "title": "Artiști",
     "description": "Descoperă artiștii și vezi datele și orele libere.",
-    "empty": "Niciun artist publicat nu corespunde acestui filtru.",
+    "empty": "Nu am găsit artiști pentru această căutare. Încearcă alt nume sau stil.",
     "allGenres": "Toate genurile",
     "profileTitle": "{name} — BookingArtisti",
     "based": "Cu baza în {city}",
@@ -463,5 +470,30 @@
     "solo_vocalist": "Solist vocal",
     "instrumentalist": "Instrumentist",
     "ensemble": "Ansamblu muzical"
+  },
+  "Search": {
+    "query": "Nume sau stil",
+    "example": "Artist, jazz, pop…",
+    "style": "Tip de artist sau gen",
+    "any": "Toate stilurile",
+    "types": "Artiști",
+    "genres": "Genuri muzicale",
+    "city": "Unde e evenimentul?",
+    "town": "Oraș sau localitate",
+    "date": "Când ai evenimentul?",
+    "go": "Caută artiști",
+    "open": "Vezi disponibilitatea",
+    "travel": "Întreabă dacă se poate deplasa în {city}",
+    "local": "Din localitatea aleasă",
+    "waiting": "Listă de așteptare",
+    "reset": "Șterge filtrele",
+    "next": "Următorii artiști",
+    "prev": "Artiștii anteriori",
+    "count": "{count, plural, one {# artist} few {# artiști} other {# de artiști}}",
+    "other": "Nu am găsit artiști disponibili din {city}. Poți întreba artiștii de mai jos dacă se pot deplasa.",
+    "closed": "Nu am găsit ore libere. Încearcă altă dată sau vezi unde poți intra pe lista de așteptare.",
+    "invalid": "Verifică localitatea și alege o dată în următoarele 12 luni.",
+    "gig": "Cântă și în {city}",
+    "busy": "Căutăm…"
   }
 }

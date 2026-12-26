@@ -2,9 +2,9 @@
   "Home": {
     "brand": "BookingArtisti",
     "metadataTitle": "BookingArtisti",
-    "status": "Artists",
-    "heading": "Setting <line>the stage<accent>.</accent></line>",
-    "description": "Discover artists, check their free dates and choose an interval for your event.",
+    "status": "Music for your event",
+    "heading": "Find your <line>artist<accent>.</accent></line>",
+    "description": "From the first song to the last dance. Pick your artist and see when they’re free.",
     "copyright": "© {year} BookingArtisti.com",
     "dashboard": "Dashboard",
     "dashboardShort": "Dashboard",
@@ -19,7 +19,13 @@
     "errorTitle": "This page could not be loaded",
     "errorDescription": "There was a temporary problem connecting to the server. Please try again in a moment.",
     "retry": "Try again",
-    "backHome": "Back to home"
+    "backHome": "Back to home",
+    "featured": "In the spotlight",
+    "how": "How to book",
+    "one": "Pick an artist, date and hours.",
+    "two": "Send your request and wait for the artist’s reply.",
+    "three": "Sign the contract and pay the deposit.",
+    "all": "All artists"
   },
   "Language": {
     "label": "Language",
@@ -32,7 +38,8 @@
     "label": "Theme",
     "light": "Light",
     "dark": "Dark",
-    "error": "Could not save the theme."
+    "error": "Could not save the theme.",
+    "system": "Use device theme"
   },
   "Mail": {
     "loginSubject": "Sign in to BookingArtisti",
@@ -161,7 +168,7 @@
   "Catalogue": {
     "title": "Artists",
     "description": "Browse artists and see which dates and hours are free.",
-    "empty": "No published artists match this filter.",
+    "empty": "No matches. Try another name or style.",
     "allGenres": "All genres",
     "profileTitle": "{name} — BookingArtisti",
     "based": "Based in {city}",
@@ -463,5 +470,30 @@
     "solo_vocalist": "Solo vocalist",
     "instrumentalist": "Instrumentalist",
     "ensemble": "Musical ensemble"
+  },
+  "Search": {
+    "query": "Name or style",
+    "example": "Artist, jazz, pop…",
+    "style": "Artist or genre",
+    "any": "All styles",
+    "types": "Artists",
+    "genres": "Music genres",
+    "city": "Where’s the event?",
+    "town": "Town or city",
+    "date": "When’s the event?",
+    "go": "Find artists",
+    "open": "See availability",
+    "travel": "Ask about travel to {city}",
+    "local": "Based nearby",
+    "waiting": "Waiting list",
+    "reset": "Clear filters",
+    "next": "Next artists",
+    "prev": "Previous artists",
+    "count": "{count, plural, one {# artist} other {# artists}}",
+    "other": "No local matches in {city}. Ask these artists about travel.",
+    "closed": "No hours available. Try another date or look for a waiting list.",
+    "invalid": "Check the location and choose a date in the next 12 months.",
+    "gig": "Also playing in {city}",
+    "busy": "Searching…"
   }
 }

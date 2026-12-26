@@ -2,19 +2,22 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { hasLocale, type Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { ArtistAvatar } from "@/components/artist-photo";
+import { ArtistSearch } from "@/components/artist-search";
+import { ArtistCard } from "@/components/artist-card";
+import { searchSchema, cleanQuery, dateLimits } from "@/search-schema";
 import { getPathname, Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
-import { listPublicArtists } from "@/server/catalogue";
+import { searchArtists, listGenresAndEventTypes } from "@/server/artist-search";
 import { publicOrigin } from "@/server/config";
 import { getDb } from "@/server/db";
 
-const getPublicArtists = cache((locale: Locale) => listPublicArtists(getDb(), locale));
+const taxonomy = cache((locale: Locale) => listGenresAndEventTypes(getDb(), locale));
 
 function alternates(locale: "ro" | "en", genre?: string) {
   const href = "/artists" as const;
   const query = genre ? `?genre=${encodeURIComponent(genre)}` : "";
-  const url = (value: "ro" | "en") => new URL(`${getPathname({ locale: value, href })}${query}`, publicOrigin()).href;
+  const url = (value: "ro" | "en") =>
+    new URL(`${getPathname({ locale: value, href })}${query}`, publicOrigin()).href;
   return { canonical: url(locale), languages: { ro: url("ro"), en: url("en"), "x-default": url("ro") } };
 }
 
@@ -29,14 +32,16 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/[lo
   const query = await searchParams;
   const genre = genreKey(query);
   const rawGenre = typeof query.genre === "string" && query.genre.length > 0;
-  const artists = await getPublicArtists(locale);
-  const known = Boolean(genre && artists.some((artist) => artist.genres.some((item) => item.key === genre)));
+  const artists = await taxonomy(locale);
+  const known = Boolean(genre && artists.genres.some((item) => item.key === genre));
   const t = await getTranslations({ locale, namespace: "Catalogue" });
   return {
     title: t("title"),
     description: t("description"),
     alternates: alternates(locale, known ? genre : undefined),
-    ...(rawGenre && !known ? { robots: { index: false, follow: true } } : {}),
+    ...(Object.keys(query).some((k) => k !== "genre") || (rawGenre && !known)
+      ? { robots: { index: false, follow: true } }
+      : {}),
   };
 }
 
@@ -44,51 +49,60 @@ export default async function ArtistsPage({ params, searchParams }: PageProps<"/
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
-  const genre = genreKey(await searchParams);
-  const t = await getTranslations("Catalogue");
-  const artists = await getPublicArtists(locale);
-  const genres = new Map<string, string>();
-  for (const artist of artists) for (const item of artist.genres) genres.set(item.key, item.label);
-  const filtered = genre ? artists.filter((artist) => artist.genres.some((item) => item.key === genre)) : artists;
-
+  const raw = await searchParams;
+  const parsed = searchSchema.safeParse(cleanQuery({ ...raw, locale, limit: 12 }));
+  const filters = parsed.success ? parsed.data : searchSchema.parse({ locale });
+  const { q, genre, city, date, page, limit } = filters;
+  const [{ genres }, result, t, c] = await Promise.all([
+    taxonomy(locale),
+    searchArtists(getDb(), filters),
+    getTranslations("Search"),
+    getTranslations("Catalogue"),
+  ]);
+  const href = (page: number) => ({ pathname: "/artists" as const, query: { q, genre, city, date, page } });
   return (
     <>
-      <h1 className="public-title">{t("title")}<span className="text-accent">.</span></h1>
-      <p className="mt-4 max-w-xl text-muted">{t("description")}</p>
-      <nav aria-label={t("allGenres")} className="mt-8 flex flex-wrap gap-2">
-        <Link className="genre" href="/artists" aria-current={genre ? undefined : "page"}>{t("allGenres")}</Link>
-        {[...genres].map(([key, label]) => (
-          <Link key={key} className="genre" href={{ pathname: "/artists", query: { genre: key } }}
-            aria-current={genre === key ? "page" : undefined}>
-            {label}
+      <h1 className="public-title mb-8 mt-6">
+        {c("title")}
+        <span className="text-accent">.</span>
+      </h1>
+      <ArtistSearch genres={genres} filters={filters} limits={dateLimits()} />
+      <div className="my-7 flex flex-wrap items-center justify-between gap-4">
+        <h2 aria-live="polite" className="text-lg font-bold">
+          {t("count", { count: result.total })}
+        </h2>
+        {Object.keys(raw).length > 0 && (
+          <Link className="text-link inline-flex min-h-11 items-center" href="/artists">
+            {t("reset")}
           </Link>
+        )}
+      </div>
+      {!parsed.success ? (
+        <p role="alert">{t("invalid")}</p>
+      ) : !result.items.length ? (
+        <p>{c("empty")}</p>
+      ) : !result.hasOpen ? (
+        <p className="mb-6">{t("closed")}</p>
+      ) : city && !result.hasLocal ? (
+        <p className="mb-6">{t("other", { city })}</p>
+      ) : null}
+      <div className="roster">
+        {result.items.map((artist) => (
+          <ArtistCard key={artist.slug} artist={artist} city={city} />
         ))}
-      </nav>
-      {filtered.length === 0 && <p className="mt-10 text-muted">{t("empty")}</p>}
-      <ul className="mt-8 grid gap-5 sm:grid-cols-2">
-        {filtered.map((artist) => {
-          const summary = artist.tagline || artist.bio;
-          return (
-            <li key={artist.id}>
-              <Link className="artist-card" href={{ pathname: "/artists/[slug]", params: { slug: artist.slug } }}>
-                <ArtistAvatar photoId={artist.photoId} alt={artist.altText} displayName={artist.displayName}
-                  size={96} className="size-16 shrink-0 rounded-xl object-cover sm:size-24"
-                  monogramClassName="monogram size-16 sm:size-24" />
-                <span className="min-w-0">
-                  <strong className="block text-2xl tracking-tight">{artist.displayName}</strong>
-                  {artist.baseCity && <span className="mt-1 block text-muted">{t("based", { city: artist.baseCity })}</span>}
-                  {summary && <span className="mt-3 line-clamp-3 block text-pretty">{summary}</span>}
-                  {artist.genres.length > 0 && (
-                    <span className="mt-3 flex flex-wrap gap-2">{artist.genres.map((item) => (
-                      <span key={item.key} className="genre">{item.label}</span>
-                    ))}</span>
-                  )}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      </div>
+      <div className="mt-10 flex justify-between">
+        {page > 1 && (
+          <Link className="secondary" href={href(page - 1)}>
+            {t("prev")}
+          </Link>
+        )}
+        {result.total > page * limit && (
+          <Link className="secondary" href={href(page + 1)}>
+            {t("next")}
+          </Link>
+        )}
+      </div>
     </>
   );
 }

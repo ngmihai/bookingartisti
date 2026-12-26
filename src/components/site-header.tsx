@@ -41,27 +41,27 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
     return getPathname({ locale: option, href: path });
   };
 
-  const isHome = path === "/";
+
   const isPortal = path === "/login" || path.startsWith("/dashboard");
 
   const navLinkClass = (active: boolean) =>
-    `inline-flex min-h-11 flex-auto items-center justify-center rounded-full px-2.5 text-[13px] font-bold whitespace-nowrap transition-colors sm:px-3.5 sm:text-sm md:min-h-10 md:flex-initial md:rounded-none md:border-0 md:bg-transparent md:px-1 ${
+    `inline-flex min-h-11 flex-auto items-center justify-center rounded-full px-2.5 text-[13px] font-bold whitespace-nowrap transition-colors sm:px-3.5 sm:text-sm lg:min-h-11 lg:flex-initial lg:rounded-none lg:border-0 lg:bg-transparent lg:px-1 ${
       active
-        ? "border border-ink bg-control text-ink md:underline md:decoration-accent md:decoration-2 md:underline-offset-6"
-        : "border border-rule bg-surface text-muted hover:border-ink hover:text-ink md:hover:text-ink"
+        ? "border border-ink bg-control text-ink lg:underline lg:decoration-accent lg:decoration-2 lg:underline-offset-6"
+        : "border border-rule bg-surface text-muted hover:border-ink hover:text-ink lg:hover:text-ink"
     }`;
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 py-5 sm:py-8 md:flex-nowrap md:gap-x-6">
+    <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 py-4 sm:py-6 lg:flex-nowrap lg:gap-x-6">
       <a
         href={getPathname({ locale, href: "/" })}
-        className="order-1 flex shrink-0 items-center gap-1.5 text-base font-extrabold tracking-[-0.05em] whitespace-nowrap sm:gap-2 sm:text-xl md:text-2xl"
+        className="order-1 flex shrink-0 items-center gap-1.5 text-base font-extrabold tracking-[-0.05em] whitespace-nowrap sm:gap-2 sm:text-xl lg:text-2xl"
       >
-        <SoundMark className="size-6 shrink-0 text-accent sm:size-8 md:size-9" />
+        <SoundMark className="size-6 shrink-0 text-accent sm:size-8 lg:size-9" />
         {t("brand")}
       </a>
 
-      <div className="order-2 flex shrink-0 items-center gap-1.5 sm:gap-3 md:order-3 md:gap-4">
+      <div className="order-2 flex shrink-0 items-center gap-1.5 sm:gap-3 lg:order-3 lg:gap-4">
         <nav aria-label={language("label")} className="flex items-center gap-0.5 text-sm font-bold sm:gap-1">
           {routing.locales.map((option) => (
             <a
@@ -89,9 +89,7 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
 
       <nav
         aria-label={t("brand")}
-        className={`${
-          isHome ? "hidden md:flex" : "flex w-full items-center gap-1.5 border-t border-rule pt-3"
-        } order-3 md:order-2 md:ml-auto md:w-auto md:items-center md:gap-5 md:border-t-0 md:pt-0`}
+        className={`flex w-full flex-wrap items-center gap-1.5 border-t border-rule pt-3 order-3 lg:order-2 lg:ml-auto lg:w-auto lg:items-center lg:gap-5 lg:border-t-0 lg:pt-0`}
       >
         <Link
           href="/artists"
@@ -110,7 +108,7 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
         <Link
           href={signedIn ? "/dashboard" : "/login"}
           aria-current={isPortal ? "page" : undefined}
-          className={`inline-flex min-h-11 flex-auto items-center justify-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold whitespace-nowrap transition-colors sm:px-3.5 sm:text-sm md:min-h-10 md:flex-initial md:px-3.5 md:py-1.5 ${
+          className={`inline-flex min-h-11 flex-auto items-center justify-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold whitespace-nowrap transition-colors sm:px-3.5 sm:text-sm lg:min-h-11 lg:flex-initial lg:px-3.5 lg:py-1.5 ${
             isPortal
               ? "border border-ink bg-control text-ink"
               : "border border-rule bg-surface text-ink hover:border-ink"
@@ -120,8 +118,8 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
             <circle cx="12" cy="8" r="4" />
             <path d="M5 20a7 7 0 0 1 14 0" />
           </svg>
-          <span className="md:hidden">{t(signedIn ? "dashboardShort" : "accessShort")}</span>
-          <span className="hidden md:inline">{t(signedIn ? "dashboard" : "access")}</span>
+          <span className="lg:hidden">{t(signedIn ? "dashboardShort" : "accessShort")}</span>
+          <span className="hidden lg:inline">{t(signedIn ? "dashboard" : "access")}</span>
         </Link>
       </nav>
     </header>

@@ -4,12 +4,12 @@ test("Romanian is the default even for an English browser; locale links work bot
   await page.goto("/");
   const root = page.locator("html");
   await expect(root).toHaveAttribute("lang", "ro");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Pregătim\s*scena/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Găsește artistul\s*potrivit/);
   await expect(page.getByText("România", { exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "English" }).click();
   await expect(page).toHaveURL(/\/en$/);
   await expect(root).toHaveAttribute("lang", "en");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Setting\s*the stage/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Find your\s*artist/);
   await expect(page.getByText("Romania", { exact: true })).toHaveCount(0);
   expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.getByRole("link", { name: "Română" }).click();
@@ -52,7 +52,7 @@ test("Home shows a single artist sign-in CTA per viewport without duplicate navi
   expect(await page.locator("a:visible", { hasText: /^Artiști(\s*→)?$/ }).count()).toBe(1);
   expect(await page.locator("a:visible", { hasText: /^Rezervările mele$/ }).count()).toBe(1);
   await expect(page.locator('a[href="/login"]:visible')).toHaveCount(1);
-  const artistCta = page.getByRole("link", { name: /Ești artist\? Intră în cont/ });
+  const artistCta = page.getByRole("link", { name: "Cont artist",exact:true });
   await expect(artistCta).toBeVisible();
   const box = await artistCta.boundingBox();
   expect(box).toBeTruthy();
