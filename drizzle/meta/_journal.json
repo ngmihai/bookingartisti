@@ -78,6 +78,13 @@
       "when": 1798277528744,
       "tag": "0010_booking_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798277681318,
+      "tag": "0011_delivery_and_limits",
+      "breakpoints": true
     }
   ]
 }

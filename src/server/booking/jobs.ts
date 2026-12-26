@@ -8,11 +8,13 @@ import {
   contracts,
   holds,
   notificationOutbox,
+  rateLimitBuckets,
   waitlistEntries,
 } from "../db/schema";
 import { type DbOrTx, queueBookingExpiredEmail, type RequestContext } from "./helpers";
 import { type IdentityKey, normalizeEmailForMatch, normalizePhoneForMatch } from "./identity";
-import { dispatchOutbox, queueNotification } from "./notifications";
+import { dueOutbox, dispatchOutbox, queueNotification } from "./notifications";
+import { removeContractPdf } from "./storage";
 import { promoteWaitlist } from "./waitlist";
 import { formatSlotSummary } from "./whatsapp";
 
@@ -250,6 +252,7 @@ export async function runWaitlistSweep(db: DbOrTx, ctx: RequestContext = {}) {
 
     // Clean up expired client portal tokens older than 24h.
     const pruneBefore = new Date(now - 24 * 3_600_000);
+    await tx.delete(rateLimitBuckets).where(lt(rateLimitBuckets.expiresAt,nowDate));
     await tx.delete(clientPortalTokens).where(lt(clientPortalTokens.expiresAt, pruneBefore));
 
     return { lapsedCount: expiredOffers.length, closedCount: pastWaiting.length + expiredUnverified.length };
@@ -309,10 +312,7 @@ export async function runCompletionSweep(db: DbOrTx, ctx: RequestContext = {}) {
 export async function runOutboxRetrySweep(db: DbOrTx) {
   const pending = await db.select({
     id: notificationOutbox.id,
-  }).from(notificationOutbox).where(and(
-    inArray(notificationOutbox.status, ["pending", "failed"]),
-    lt(notificationOutbox.attempts, 5),
-  )).limit(50);
+  }).from(notificationOutbox).where(dueOutbox()).orderBy(asc(notificationOutbox.availableAt)).limit(50);
 
   if (!pending.length) return { sent: 0, failed: 0 };
   return dispatchOutbox(db, pending.map((r) => r.id));
@@ -353,6 +353,19 @@ export async function runRetentionPurgeJob(db: DbOrTx, ctx: RequestContext = {})
     return due.map((d) => d.id);
   });
 
+  // Only process a separately authorized document deadline. A null date is not a deletion policy.
+  const dueFiles = await db.select({id: contracts.id, key: contracts.pdfKey}).from(contracts)
+    .where(and(isNull(contracts.pdfPurgedAt),lte(contracts.pdfRetentionUntil, nowDate))).limit(25);
+  for (const file of dueFiles) {
+    if (file.key) await removeContractPdf(file.key);
+    await db.transaction(async tx => {
+      const updated = await tx.update(contracts).set({pdfKey:null,pdfPurgedAt:nowDate})
+        .where(and(eq(contracts.id,file.id),isNull(contracts.pdfPurgedAt))).returning({id: contracts.id});
+      if (updated.length) await tx.insert(auditLog).values({
+        actorType:"system",action:"contract.pdf_purged",entityType:"contract",entityId:file.id,requestId,
+      });
+    });
+  }
   return { purgedCount: purgedIds.length };
 }
 

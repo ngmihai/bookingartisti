@@ -46,15 +46,13 @@ import {
   withdrawWaitlistEntry,
 } from "@/server/booking/waitlist";
 import { getDb } from "@/server/db";
-import { checkRateLimit } from "@/server/rate-limit";
+import { consumeLimit, requestAddress } from "@/server/rate-limit";
 
 const ipSchema = z.union([z.ipv4(), z.ipv6()]);
 
 async function requestMeta() {
   const hdrs = await headers();
-  const forwarded = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? hdrs.get("x-real-ip")?.trim()
-    ?? "";
+  const forwarded = requestAddress(hdrs);
   const parsedIp = ipSchema.safeParse(forwarded);
   return {
     requestId: crypto.randomUUID(),
@@ -74,8 +72,8 @@ export async function submitInquiryAction(raw: unknown) {
   const parsed = inquirySchema.safeParse(raw);
   if (!parsed.success) return { ok: false as const, code: "invalid_input" as const };
   const meta = await requestMeta();
-  if (meta.ip && !checkRateLimit(`sa:inquiry:${meta.ip}`, { limit: 10, windowMs: 10 * 60_000 }).allowed) {
-    return { ok: false as const, code: "too_many_holds" as const };
+  if (!(await consumeLimit("inquiry",meta.ip ?? "unknown",10,600)).allowed) {
+    return { ok:false as const, code:"rate_limited" as const };
   }
   try {
     const result = await createInquiry(getDb(), parsed.data, meta);
@@ -259,8 +257,7 @@ export async function requestClientPortalAction(rawEmail: unknown) {
   if (!parsed.success) return { ok: false as const, code: "invalid_email" as const };
   const locale = await getLocale();
   const meta = await requestMeta();
-  if (meta.ip && !checkRateLimit(`sa:portal:${meta.ip}`, { limit: 20, windowMs: 10 * 60_000 }).allowed) {
-    // Still return generic ok to prevent enumeration / abuse.
+  if (!(await consumeLimit("portal",meta.ip ?? "unknown",20,600)).allowed) {
     return { ok: true as const };
   }
   try {
@@ -309,8 +306,8 @@ export async function joinWaitlistAction(raw: unknown) {
   const parsed = waitlistJoinSchema.safeParse(raw);
   if (!parsed.success) return { ok: false as const, code: "invalid_input" as const };
   const meta = await requestMeta();
-  if (meta.ip && !checkRateLimit(`sa:waitlist:${meta.ip}`, { limit: 5, windowMs: 10 * 60_000 }).allowed) {
-    return { ok: false as const, code: "too_many_entries" as const };
+  if (!(await consumeLimit("waitlist",meta.ip ?? "unknown",5,600)).allowed) {
+    return { ok:false as const, code:"rate_limited" as const };
   }
   try {
     const result = await joinWaitlist(getDb(), parsed.data, meta);

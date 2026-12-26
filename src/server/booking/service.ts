@@ -1,3 +1,5 @@
+import { localDemo } from "../config";
+import { deliveryToken } from "./crypto";
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { Locale } from "next-intl";
 import {
@@ -209,15 +211,15 @@ export async function createInquiry(
         expiresAt,
       });
 
-      const share = generateToken();
+      const share = deliveryToken();
       await tx.insert(bookingShareTokens).values({
         bookingId: booking.id,
         tokenHash: share.hash,
         scope: "read",
       });
 
-      const confirmToken = generateToken();
-      const declineToken = generateToken();
+      const confirmToken = deliveryToken();
+      const declineToken = deliveryToken();
       await tx.insert(bookingActionTokens).values([
         {
           bookingId: booking.id,
@@ -262,9 +264,9 @@ export async function createInquiry(
         eventTypeLabels,
         slots: validated.prepared,
         expiresAt,
-        shareRawToken: share.raw,
-        confirmRawToken: confirmToken.raw,
-        declineRawToken: declineToken.raw,
+        shareNonce: share.nonce,
+        confirmNonce: confirmToken.nonce,
+        declineNonce: declineToken.nonce,
       });
       outboxIds.push(...queued);
 
@@ -504,7 +506,7 @@ export async function confirmInquiry(
         expiresAt,
       });
 
-      const contractTok = generateToken();
+      const contractTok = deliveryToken();
       await tx.insert(bookingShareTokens).values({
         bookingId,
         tokenHash: contractTok.hash,
@@ -552,7 +554,7 @@ export async function confirmInquiry(
             "To finalize your booking, please review and sign the contract using the private link below, then complete the deposit before the deadline.",
             paymentReq.instructions,
           ],
-          links: [{ label: "Complete and sign contract", url: contractUrl }],
+          links: [{ label: "Complete and sign contract", url: contractSignUrl(row.clientLocale, "MAIL_TOKEN"), nonce: contractTok.nonce }],
         } : {
           subject: `${row.artistName} a confirmat rezervarea (${row.reference})`,
           heading: `${row.artistName} a confirmat data — pașii următori`,
@@ -562,7 +564,7 @@ export async function confirmInquiry(
             "Pentru a finaliza rezervarea, te rugăm să completezi și să semnezi contractul folosind linkul privat de mai jos, apoi să achiți avansul înainte de termen.",
             paymentReq.instructions,
           ],
-          links: [{ label: "Completează și semnează contractul", url: contractUrl }],
+          links: [{ label: "Completează și semnează contractul", url: contractSignUrl(row.clientLocale, "MAIL_TOKEN"), nonce: contractTok.nonce }],
         },
       });
       if (clientNotice) outboxIds.push(clientNotice);
@@ -791,13 +793,17 @@ export async function signContract(
   }
 
   const templates = await db.select().from(contractTemplates)
-    .where(eq(contractTemplates.status, "published"))
+    .where(and(eq(contractTemplates.status, "published"),
+      localDemo() || process.env.NODE_ENV === "test" ? undefined : sql`approved_by IS NOT NULL AND approved_at IS NOT NULL`))
     .orderBy(desc(contractTemplates.version));
   const template = templates.find((t) => t.locale === meta.clientLocale)
     ?? templates.find((t) => t.locale === "ro")
     ?? templates[0];
   if (!template) return { ok: false, code: "no_template" };
 
+  if (!payload || typeof payload !== "object" || !("reviewedHash" in payload)
+    || payload.reviewedHash !== template.contentHash || !("templateId" in payload) || payload.templateId !== template.id)
+    return {ok:false, code:"invalid_input"};
   const fieldSpecs = parseFieldSchema(template.fieldSchema);
   const formSchema = buildContractFormSchema(fieldSpecs);
   const parsed = formSchema.safeParse(payload);
@@ -847,7 +853,7 @@ export async function signContract(
     location_city: meta.locationCity,
     avans_summary: avansSummary,
     ...normalValues,
-    ...sensitiveValues,
+    // Sensitive identifiers must never enter a downloadable or emailed PDF.
   };
 
   const { buffer, sha256 } = await renderContractPdf({
@@ -880,6 +886,10 @@ export async function signContract(
       }
       if (locked.status !== "held") return { ok: false, code: "invalid_state" };
 
+      const [active] = await tx.select({id:contractTemplates.id}).from(contractTemplates).where(and(
+        eq(contractTemplates.locale, template.locale),eq(contractTemplates.status,"published")
+      )).orderBy(desc(contractTemplates.version)).limit(1).for("share");
+      if (active?.id !== template.id) return {ok:false, code:"invalid_input"};
       const [contract] = await tx.insert(contracts).values({
         bookingId: meta.id,
         templateId: template.id,

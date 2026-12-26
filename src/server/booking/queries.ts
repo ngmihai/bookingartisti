@@ -1,3 +1,4 @@
+import { localDemo } from "../config";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Locale } from "next-intl";
 import { parseFieldSchema } from "../../booking-schema";
@@ -279,7 +280,8 @@ export async function loadContractContext(db: Reader, rawToken: string, now = Da
       pdfSha256: contracts.pdfSha256,
     }).from(contracts).where(eq(contracts.bookingId, row.id)).orderBy(desc(contracts.signedAt)),
     db.select().from(contractTemplates)
-      .where(eq(contractTemplates.status, "published"))
+      .where(and(eq(contractTemplates.status, "published"),
+      localDemo() || process.env.NODE_ENV === "test" ? undefined : sql`approved_by IS NOT NULL AND approved_at IS NOT NULL`))
       .orderBy(desc(contractTemplates.version)),
   ]);
 
@@ -308,6 +310,7 @@ export async function loadContractContext(db: Reader, rawToken: string, now = Da
     expiresAt: row.holdExpiresAt?.toISOString() ?? null,
     paymentInstructions: paymentReq.instructions,
     template: {
+      id:template.id, contentHash:template.contentHash,
       key: template.key,
       version: template.version,
       body: template.body,

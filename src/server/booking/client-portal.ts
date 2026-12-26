@@ -1,3 +1,4 @@
+import { deliveryToken } from "./crypto";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import type { Locale } from "next-intl";
 import {
@@ -56,7 +57,7 @@ export async function requestClientPortalLink(
     // Zero email enumeration: silently skip emailing if no records exist.
     if (!hasBooking && !hasWaitlist) return;
 
-    const tok = generateToken();
+    const tok = deliveryToken();
     const expiresAt = new Date(now + portalTokenMinutes * 60_000);
     await tx.insert(clientPortalTokens).values({
       email: normalizedEmail,
@@ -65,7 +66,7 @@ export async function requestClientPortalLink(
       createdAt: nowDate,
     });
 
-    const portalUrl = myBookingsUrl(locale, tok.raw);
+    const portalUrl = myBookingsUrl(locale, "MAIL_TOKEN");
     const mailId = await queueNotification(tx, {
       kind: "client_portal_link",
       to: normalizedEmail,
@@ -78,7 +79,7 @@ export async function requestClientPortalLink(
           `Use the private link below to check your inquiries, sign contracts, download PDFs, or manage your waiting list entries.`,
           `This link expires in ${portalTokenMinutes} minutes. If you did not request it, you can safely ignore this message.`,
         ],
-        links: [{ label: "Open My bookings", url: portalUrl }],
+        links: [{ label: "Open My bookings", url: portalUrl, nonce: tok.nonce }],
       } : {
         subject: "Linkul tău pentru Rezervările mele — BookingArtisti",
         heading: "Accesează rezervările tale",
@@ -86,7 +87,7 @@ export async function requestClientPortalLink(
           `Folosește linkul privat de mai jos pentru a verifica statusul solicitărilor, a semna contractul, a descărca PDF-ul sau a gestiona lista de așteptare.`,
           `Linkul expiră în ${portalTokenMinutes} minute. Dacă nu ai solicitat acest mesaj, îl poți ignora.`,
         ],
-        links: [{ label: "Deschide Rezervările mele", url: portalUrl }],
+        links: [{ label: "Deschide Rezervările mele", url: portalUrl, nonce: tok.nonce }],
       },
     });
     if (mailId) outboxIds.push(mailId);

@@ -18,7 +18,7 @@ type ContractProps = {
   expiresAt: string | null;
   slots: { eventDate: string; start: number; end: number }[];
   paymentInstructions: string;
-  template: { key: string; version: number; body: string };
+  template: { id: string; contentHash: string; key: string; version: number; body: string };
   fields: ContractFieldSpec[];
   prefill: Record<string, string>;
   signedContract: { id: string; signedAt: string | null; pdfSha256: string | null; downloadPath: string } | null;
@@ -76,6 +76,7 @@ export function ContractForm(props: ContractProps) {
       fields[spec.key] = String(data.get(`field_${spec.key}`) ?? "");
     }
     const payload = {
+      templateId:props.template.id, reviewedHash:props.template.contentHash,
       fields,
       acceptTerms: data.get("acceptTerms") === "on",
       confirmAccuracy: data.get("confirmAccuracy") === "on",

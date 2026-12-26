@@ -341,7 +341,8 @@
     "errorExpired": "Termenul de reținere a expirat.",
     "errorInvalidState": "Această acțiune nu este disponibilă în statusul curent.",
     "errorForbidden": "Nu ai permisiunea de a efectua această acțiune.",
-    "errorFailed": "Operațiunea a eșuat. Încearcă din nou."
+    "errorFailed": "Operațiunea a eșuat. Încearcă din nou.",
+    "rateLimited": "Ai trimis mai multe cereri. Încearcă din nou în câteva minute."
   },
   "MyBookings": {
     "title": "Rezervările mele",
@@ -428,6 +429,7 @@
     "overrideOverlap": "Intervalul este încă blocat de o rezervare sau altă ofertă activă.",
     "verifiedLabel": "E-mail confirmat",
     "unverifiedLabel": "Așteaptă confirmarea e-mailului",
-    "requestedInterval": "Interval dorit"
+    "requestedInterval": "Interval dorit",
+    "rateLimited": "Ai trimis mai multe cereri. Încearcă din nou în câteva minute."
   }
 }

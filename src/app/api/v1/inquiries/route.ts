@@ -2,17 +2,15 @@ import { z } from "zod";
 import { inquirySchema } from "@/booking-schema";
 import { createInquiry } from "@/server/booking/service";
 import { getDb } from "@/server/db";
-import { checkRateLimit } from "@/server/rate-limit";
+import { consumeLimit, requestAddress } from "@/server/rate-limit";
 
 const ipSchema = z.union([z.ipv4(), z.ipv6()]);
 
 export async function POST(request: Request) {
-  const rawIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? request.headers.get("x-real-ip")?.trim()
-    ?? "";
-  const ip = ipSchema.safeParse(rawIp);
-  if (ip.success) {
-    const rate = checkRateLimit(`api:inquiry:${ip.data}`, { limit: 10, windowMs: 10 * 60_000 });
+  const address = requestAddress(request.headers);
+  const ip = ipSchema.safeParse(address);
+  {
+    const rate = await consumeLimit("inquiry",address,10,600);
     if (!rate.allowed) {
       return Response.json(
         { ok: false, code: "rate_limited" },

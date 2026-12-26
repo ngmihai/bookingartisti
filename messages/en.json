@@ -341,7 +341,8 @@
     "errorExpired": "The hold deadline has expired.",
     "errorInvalidState": "This action is not available in the current status.",
     "errorForbidden": "You do not have permission to perform this action.",
-    "errorFailed": "Something went wrong. Please try again."
+    "errorFailed": "Something went wrong. Please try again.",
+    "rateLimited": "Please wait a few minutes before trying again."
   },
   "MyBookings": {
     "title": "My bookings",
@@ -428,6 +429,7 @@
     "overrideOverlap": "The interval is still blocked by an active booking or offer.",
     "verifiedLabel": "Email verified",
     "unverifiedLabel": "Awaiting email verification",
-    "requestedInterval": "Requested interval"
+    "requestedInterval": "Requested interval",
+    "rateLimited": "Please wait a few minutes before trying again."
   }
 }

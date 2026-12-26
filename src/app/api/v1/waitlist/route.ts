@@ -3,17 +3,15 @@ import { z } from "zod";
 import { waitlistJoinSchema } from "@/booking-schema";
 import { joinWaitlist } from "@/server/booking/waitlist";
 import { getDb } from "@/server/db";
-import { checkRateLimit } from "@/server/rate-limit";
+import { consumeLimit, requestAddress } from "@/server/rate-limit";
 
 const ipSchema = z.union([z.ipv4(), z.ipv6()]);
 
 export async function POST(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? request.headers.get("x-real-ip")?.trim()
-    ?? "";
-  const parsedIp = ipSchema.safeParse(forwarded);
-  if (parsedIp.success) {
-    const rate = checkRateLimit(`api:waitlist:${parsedIp.data}`, { limit: 5, windowMs: 10 * 60_000 });
+  const address = requestAddress(request.headers);
+  const parsedIp = ipSchema.safeParse(address);
+  {
+    const rate = await consumeLimit("waitlist",address,5,600);
     if (!rate.allowed) {
       return NextResponse.json(
         { ok: false, code: "rate_limited" },

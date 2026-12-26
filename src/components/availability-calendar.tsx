@@ -214,6 +214,7 @@ export function AvailabilityCalendar({
       const map: Record<string, string> = {
         slot_taken: "slotTaken",
         too_many_holds: "tooManyHolds",
+        rate_limited: "rateLimited",
         bot_check_failed: "botCheckFailed",
         invalid_input: "invalidInput",
         invalid_slot: "invalidInput",
@@ -253,6 +254,7 @@ export function AvailabilityCalendar({
         too_many_entries: "tooManyEntries",
         invalid_slot: "invalidRange",
         slot_free: "slotFreeNow",
+        rate_limited: "rateLimited",
         bot_check_failed: "botCheckFailed",
       };
       setWaitlistErrorKey(map[result.code] ?? "failed");

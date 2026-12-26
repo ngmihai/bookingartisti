@@ -95,3 +95,13 @@ export function verifyContractDownload(contractId: string, exp: string, sig: str
   const expectedBuf = Buffer.from(expected);
   return actualBuf.length === expectedBuf.length && timingSafeEqual(actualBuf, expectedBuf);
 }
+
+// The nonce alone grants no access. Regenerate the same token for a retry without
+// writing the bearer URL or secret to persistent storage.
+export function deliveryToken(nonce = randomBytes(32).toString("base64url")) {
+  const key = process.env.MAIL_LINK_SECRET || (localDemo() || process.env.NODE_ENV === "test"
+    ? "isolated-local-booking-delivery-key" : undefined);
+  if (!key || key.length < 32) throw new Error("Missing mail link secret");
+  const raw = createHmac("sha256", key).update("mail-link-v1:" + nonce).digest("base64url");
+  return { nonce, raw, hash: hashToken(raw) };
+}

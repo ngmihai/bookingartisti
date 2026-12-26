@@ -1,3 +1,4 @@
+import { deliveryToken } from "./crypto";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { WaitlistClaimInput, WaitlistJoinInput } from "../../booking-schema";
 import type { Actor } from "../artists";
@@ -16,7 +17,7 @@ import {
   users,
   waitlistEntries,
 } from "../db/schema";
-import { generateBookingReference, generateToken, hashToken } from "./crypto";
+import { generateBookingReference, hashToken } from "./crypto";
 import {
   computeHoldExpiry,
   type DbOrTx,
@@ -229,8 +230,8 @@ export async function joinWaitlist(
         return { ok: false, code: "too_many_entries" };
       }
 
-      const verifyTok = generateToken();
-      const withdrawTok = generateToken();
+      const verifyTok = deliveryToken();
+      const withdrawTok = deliveryToken();
       const verifyExpiresAt = new Date(now + verifyTtlHours() * 3_600_000);
 
       const [entry] = await tx.insert(waitlistEntries).values({
@@ -271,8 +272,8 @@ export async function joinWaitlist(
         ip: ctx.ip ?? null,
       });
 
-      const verifyUrl = waitlistVerifyUrl(input.locale, verifyTok.raw);
-      const withdrawUrl = waitlistWithdrawUrl(input.locale, withdrawTok.raw);
+      const verifyUrl = waitlistVerifyUrl(input.locale, "MAIL_TOKEN");
+      const withdrawUrl = waitlistWithdrawUrl(input.locale, "MAIL_TOKEN");
       const schedule = formatSlotSummary(slot, input.locale);
 
       const mailId = await queueNotification(tx, {
@@ -288,8 +289,8 @@ export async function joinWaitlist(
             "Press the confirmation button on the link below to activate your spot in the queue. If the interval opens up, you will receive a priority offer.",
           ],
           links: [
-            { label: "Confirm waiting list spot", url: verifyUrl },
-            { label: "Leave waiting list", url: withdrawUrl },
+            { label: "Confirm waiting list spot", url: verifyUrl, nonce: verifyTok.nonce },
+            { label: "Leave waiting list", url: withdrawUrl, nonce: withdrawTok.nonce },
           ],
         } : {
           subject: `Confirmă poziția pe lista de așteptare — ${artist.displayName}`,
@@ -299,8 +300,8 @@ export async function joinWaitlist(
             "Deschide linkul de mai jos și apasă butonul de confirmare pentru a-ți activa poziția pe lista de așteptare. Dacă intervalul se eliberează, vei primi o ofertă prioritară.",
           ],
           links: [
-            { label: "Confirmă poziția pe lista de așteptare", url: verifyUrl },
-            { label: "Retrage-te de pe lista de așteptare", url: withdrawUrl },
+            { label: "Confirmă poziția pe lista de așteptare", url: verifyUrl, nonce: verifyTok.nonce },
+            { label: "Retrage-te de pe lista de așteptare", url: withdrawUrl, nonce: withdrawTok.nonce },
           ],
         },
       });
@@ -685,7 +686,7 @@ export async function promoteWaitlist(
           expiresAt,
         });
 
-        const claimTok = generateToken();
+        const claimTok = deliveryToken();
         await tx.update(waitlistEntries).set({
           status: "offered",
           offeredAt: nowDate,
@@ -709,7 +710,7 @@ export async function promoteWaitlist(
           ip: options.ip ?? null,
         });
 
-        const claimUrl = waitlistClaimUrl(candidate.locale, claimTok.raw);
+        const claimUrl = waitlistClaimUrl(candidate.locale, "MAIL_TOKEN");
         const schedule = formatSlotSummary(slot, candidate.locale);
         const deadlineLabel = formatBucharestDateTime(expiresAt, candidate.locale);
 
@@ -725,7 +726,7 @@ export async function promoteWaitlist(
               `Interval (Romania time): ${schedule}`,
               `This slot is held exclusively for you until ${deadlineLabel}. Claim it using the one-time link below to send your booking inquiry to the artist.`,
             ],
-            links: [{ label: "Claim interval & send inquiry", url: claimUrl }],
+            links: [{ label: "Claim interval & send inquiry", url: claimUrl, nonce: claimTok.nonce }],
           } : {
             subject: `S-a eliberat un interval la ${artist.displayName}!`,
             heading: `Intervalul solicitat pentru ${artist.displayName} s-a eliberat`,
@@ -733,7 +734,7 @@ export async function promoteWaitlist(
               `Interval (ora României): ${schedule}`,
               `Intervalul este reținut exclusiv pentru tine până la ${deadlineLabel}. Folosește linkul de mai jos pentru a revendica data și a trimite solicitarea către artist.`,
             ],
-            links: [{ label: "Revendică intervalul și trimite solicitarea", url: claimUrl }],
+            links: [{ label: "Revendică intervalul și trimite solicitarea", url: claimUrl, nonce: claimTok.nonce }],
           },
         });
         if (mailId) outboxIds.push(mailId);
@@ -938,15 +939,15 @@ export async function claimWaitlistOffer(
       expiresAt: inquiryExpiresAt,
     });
 
-    const share = generateToken();
+    const share = deliveryToken();
     await tx.insert(bookingShareTokens).values({
       bookingId: offerBooking.id,
       tokenHash: share.hash,
       scope: "read",
     });
 
-    const confirmToken = generateToken();
-    const declineToken = generateToken();
+    const confirmToken = deliveryToken();
+    const declineToken = deliveryToken();
     await tx.insert(bookingActionTokens).values([
       {
         bookingId: offerBooking.id,
@@ -1010,9 +1011,9 @@ export async function claimWaitlistOffer(
       eventTypeLabels,
       slots: [slot],
       expiresAt: inquiryExpiresAt,
-      shareRawToken: share.raw,
-      confirmRawToken: confirmToken.raw,
-      declineRawToken: declineToken.raw,
+      shareNonce: share.nonce,
+      confirmNonce: confirmToken.nonce,
+      declineNonce: declineToken.nonce,
     });
     outboxIds.push(...queued);
 
@@ -1156,7 +1157,7 @@ export async function overrideWaitlistPromotion(
         expiresAt,
       });
 
-      const claimTok = generateToken();
+      const claimTok = deliveryToken();
       await tx.update(waitlistEntries).set({
         status: "offered",
         offeredAt: nowDate,
@@ -1183,7 +1184,7 @@ export async function overrideWaitlistPromotion(
         ip: ctx.ip ?? null,
       });
 
-      const claimUrl = waitlistClaimUrl(row.locale, claimTok.raw);
+      const claimUrl = waitlistClaimUrl(row.locale, "MAIL_TOKEN");
       const schedule = formatSlotSummary(slot, row.locale);
       const deadlineLabel = formatBucharestDateTime(expiresAt, row.locale);
 
@@ -1199,7 +1200,7 @@ export async function overrideWaitlistPromotion(
             `Interval (Romania time): ${schedule}`,
             `This slot is held exclusively for you until ${deadlineLabel}. Claim it using the one-time link below to send your booking inquiry to the artist.`,
           ],
-          links: [{ label: "Claim interval & send inquiry", url: claimUrl }],
+          links: [{ label: "Claim interval & send inquiry", url: claimUrl, nonce: claimTok.nonce }],
         } : {
           subject: `S-a eliberat un interval la ${row.artistName}!`,
           heading: `Intervalul solicitat pentru ${row.artistName} s-a eliberat`,
@@ -1207,7 +1208,7 @@ export async function overrideWaitlistPromotion(
             `Interval (ora României): ${schedule}`,
             `Intervalul este reținut exclusiv pentru tine până la ${deadlineLabel}. Folosește linkul de mai jos pentru a revendica data și a trimite solicitarea către artist.`,
           ],
-          links: [{ label: "Revendică intervalul și trimite solicitarea", url: claimUrl }],
+          links: [{ label: "Revendică intervalul și trimite solicitarea", url: claimUrl, nonce: claimTok.nonce }],
         },
       });
       if (mailId) outboxIds.push(mailId);

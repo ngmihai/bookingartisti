@@ -8,8 +8,9 @@ export type EmailAttachment = {
 };
 
 export async function deliverEmail({
-  to, subject, html, text, attachments = [],
+  to, subject, html, text, attachments = [], idempotencyKey,
 }: {
+  idempotencyKey?: string;
   to: string;
   subject: string;
   html: string;
@@ -57,6 +58,6 @@ export async function deliverEmail({
         content: item.content,
       })),
     } : {}),
-  });
+  }, { idempotencyKey });
   if (error) throw new Error("Delivery failed.");
 }

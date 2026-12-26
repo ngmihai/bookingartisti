@@ -454,15 +454,15 @@ export async function queueInquiryCreatedNotifications(
     eventTypeLabels: readonly { locale: string; label: string }[];
     slots: readonly { eventDate: string; start: number; end: number }[];
     expiresAt: Date;
-    shareRawToken: string;
-    confirmRawToken: string;
-    declineRawToken: string;
+    shareNonce: string;
+    confirmNonce: string;
+    declineNonce: string;
   },
 ): Promise<string[]> {
   const outboxIds: string[] = [];
-  const shareUrl = bookingShareUrl(params.clientLocale, params.shareRawToken);
-  const confirmUrl = bookingActionUrl(params.artistLocale, params.confirmRawToken);
-  const declineUrl = bookingActionUrl(params.artistLocale, params.declineRawToken);
+  const shareUrl = bookingShareUrl(params.clientLocale, "MAIL_TOKEN");
+  const confirmUrl = bookingActionUrl(params.artistLocale, "MAIL_TOKEN");
+  const declineUrl = bookingActionUrl(params.artistLocale, "MAIL_TOKEN");
   const artistDashUrl = dashboardBookingUrl(params.artistLocale, params.bookingId);
 
   const clientEventLabel = preferredLabel(params.eventTypeLabels, params.clientLocale)?.label ?? "";
@@ -485,8 +485,8 @@ export async function queueInquiryCreatedNotifications(
           "Review the inquiry and press the button on the review page to confirm or decline.",
         ],
         links: [
-          { label: "Review & confirm inquiry", url: confirmUrl },
-          { label: "Review & decline inquiry", url: declineUrl },
+          { label: "Review & confirm inquiry", url: confirmUrl, nonce: params.confirmNonce },
+          { label: "Review & decline inquiry", url: declineUrl, nonce: params.declineNonce },
           { label: "Open in dashboard", url: artistDashUrl },
         ],
       } : {
@@ -498,8 +498,8 @@ export async function queueInquiryCreatedNotifications(
           "Deschide pagina de verificare și apasă butonul pentru a confirma sau refuza.",
         ],
         links: [
-          { label: "Verifică și confirmă solicitarea", url: confirmUrl },
-          { label: "Verifică și refuză solicitarea", url: declineUrl },
+          { label: "Verifică și confirmă solicitarea", url: confirmUrl, nonce: params.confirmNonce },
+          { label: "Verifică și refuză solicitarea", url: declineUrl, nonce: params.declineNonce },
           { label: "Deschide în panoul de control", url: artistDashUrl },
         ],
       },
@@ -557,7 +557,7 @@ export async function queueInquiryCreatedNotifications(
         `Requested schedule (Romania time):\n${clientSchedule}`,
         `Your slot is held until ${formatBucharestDateTime(params.expiresAt, "en")} while the artist reviews your request.`,
       ],
-      links: [{ label: "Follow booking status", url: shareUrl }],
+      links: [{ label: "Follow booking status", url: shareUrl, nonce: params.shareNonce }],
     } : {
       subject: `Solicitare înregistrată — ${params.artistName} (${params.reference})`,
       heading: `Solicitarea ta pentru ${params.artistName} a fost înregistrată`,
@@ -566,7 +566,7 @@ export async function queueInquiryCreatedNotifications(
         `Program solicitat (ora României):\n${clientSchedule}`,
         `Intervalul este rezervat temporar până la ${formatBucharestDateTime(params.expiresAt, "ro")} cât timp artistul confirmă solicitarea.`,
       ],
-      links: [{ label: "Urmărește statusul rezervării", url: shareUrl }],
+      links: [{ label: "Urmărește statusul rezervării", url: shareUrl, nonce: params.shareNonce }],
     },
   });
   if (clientOutbox) outboxIds.push(clientOutbox);

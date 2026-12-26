@@ -151,7 +151,9 @@ test("full M5 lifecycle: inquiry -> share -> confirm -> contract + PDF -> markAv
     expect(contractCtx?.status).toBe("held");
     expect(contractCtx?.fields.some((f) => f.key === "cnp")).toBe(false);
 
+    const reviewed = await loadContractContext(db,confirmed.contractToken);
     const signed = await signContract(db, confirmed.contractToken, {
+      templateId:reviewed?.template.id, reviewedHash:reviewed?.template.contentHash,
       fields: {
         client_name: "Elena Ionescu",
         client_email: "elena@example.invalid",
@@ -361,7 +363,9 @@ test("lazy expiry, decline, cancel, interval adjustment, hold extension and sens
     }).returning({ id: contractTemplates.id });
     tempTemplateId = tpl.id;
 
+    const reviewed = await loadContractContext(db,confirmed.contractToken);
     const signed = await signContract(db, confirmed.contractToken, {
+      templateId:reviewed?.template.id, reviewedHash:reviewed?.template.contentHash,
       fields: {
         client_name: "Third Client",
         client_email: "third@example.invalid",

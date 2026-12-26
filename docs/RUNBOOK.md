@@ -135,3 +135,9 @@ GRANT SELECT, INSERT ON TABLE audit_log TO app_runtime;
 ## Post-MVP revision
 
 Roll out discovery first. Enable AI_ASK_ENABLED, MCP_ENABLED and MCP_WRITES_ENABLED independently after preview validation. Keep artist MCP and confirmed cancellations disabled. Disable the affected flag first on incident. Retain all bookings and audit history.
+
+### Upgrade from 0009
+
+Use an isolated restored copy and a non-logging migration role. Preflight active waitlist duplicates by grouping artist, day and normalized phone or canonical email with the normalization in 0010. Review duplicates privately before running the migration. Resolve via the normal audited withdrawal workflow. Never dump contacts into build logs.
+Provision MAIL_LINK_SECRET independently of authentication and contract secrets before deployment. Drain old outbox retries. With data-owner authorization remove legacy links from delivered payloads using `UPDATE notification_outbox SET payload = payload - 'links' WHERE status = 'sent' AND payload ? 'links'`. Do not rotate the delivery key while retries are pending. The 23-hour retry deadline requires manual review of older unsent messages. Outside Vercel configure TRUSTED_IP_HEADER only behind an ingress that overwrites that header.
+Publish an approved contract version per locale with approved_by and approved_at before production signing. Set pdf_retention_until only under an approved document retention policy. Sensitive values never enter emailed PDFs.

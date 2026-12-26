@@ -1,18 +1,24 @@
 import { render } from "@react-email/render";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Locale } from "next-intl";
 import type { Database } from "../db";
 import { notificationOutbox } from "../db/schema";
 import { deliverEmail, type EmailAttachment } from "../mail-transport";
+import { deliveryToken } from "./crypto";
 import { readContractPdf } from "./storage";
 
 type TxWriter = Pick<Database, "insert" | "select" | "update">;
+
+type StoredLink = { label: string; url: string; nonce?: string };
+export function resolveDeliveryLink(link: Pick<StoredLink,"url"|"nonce">) {
+  return link.nonce ? link.url.replace("MAIL_TOKEN", deliveryToken(link.nonce).raw) : link.url;
+}
 
 export type OutboxPayload = {
   subject: string;
   heading: string;
   paragraphs: string[];
-  links?: { label: string; url: string }[];
+  links?: StoredLink[];
   pdfKey?: string;
   pdfFilename?: string;
 };
@@ -73,36 +79,44 @@ function renderOutboxText(payload: OutboxPayload) {
   return parts.join("\n\n");
 }
 
+export function dueOutbox() {
+  return sql`attempts < 5 AND created_at > now() - interval '23 hours' AND
+    ((status IN ('pending','failed') AND available_at <= now()) OR (status = 'sending' AND lease_until < now()))`;
+}
+
 export async function dispatchOutbox(db: TxWriter, ids: readonly string[]) {
   if (!ids.length) return { sent: 0, failed: 0 };
-  const rows = await db.select().from(notificationOutbox).where(inArray(notificationOutbox.id, [...ids]));
+  const claimId = crypto.randomUUID();
+  const rows = await db.update(notificationOutbox).set({
+    claimId, claimedAt: sql`now()`, leaseUntil: sql`now() + interval '5 minutes'`, status: "sending",
+    attempts: sql`${notificationOutbox.attempts} + 1`,
+  }).where(and(inArray(notificationOutbox.id, [...ids]), dueOutbox())).returning();
   let sent = 0;
   let failed = 0;
   for (const row of rows) {
-    if (row.status === "sent") continue;
-    const payload = row.payload as OutboxPayload;
+    const owned = and(eq(notificationOutbox.id, row.id), eq(notificationOutbox.claimId, claimId));
     try {
+      const stored = row.payload as OutboxPayload;
+      const payload = {...stored, links: stored.links?.map(link => ({label:link.label,url:resolveDeliveryLink(link)}))};
       const attachments: EmailAttachment[] = [];
       if (payload.pdfKey && payload.pdfFilename) {
         const buffer = await readContractPdf(payload.pdfKey);
-        if (buffer) {
-          attachments.push({ filename: payload.pdfFilename, contentType: "application/pdf", content: buffer });
-        }
+        if (!buffer) throw new Error("Attachment missing");
+        attachments.push({ filename: payload.pdfFilename, contentType: "application/pdf", content: buffer });
       }
       const html = await renderOutboxHtml(row.locale, payload);
       const text = renderOutboxText(payload);
-      await deliverEmail({ to: row.to, subject: payload.subject, html, text, attachments });
+      await deliverEmail({ idempotencyKey: row.id, to: row.to, subject: payload.subject, html, text, attachments });
       await db.update(notificationOutbox).set({
-        status: "sent",
-        attempts: sql`${notificationOutbox.attempts} + 1`,
-      }).where(eq(notificationOutbox.id, row.id));
+        status: "sent", sentAt: new Date(), claimId: null, leaseUntil: null, failureCategory: null,
+      }).where(owned);
       sent += 1;
     } catch {
       console.error("Notification delivery failed", { outboxId: row.id, kind: row.kind });
       await db.update(notificationOutbox).set({
-        status: "failed",
-        attempts: sql`${notificationOutbox.attempts} + 1`,
-      }).where(eq(notificationOutbox.id, row.id));
+        status: "failed", claimId: null, leaseUntil: null, failureCategory: "delivery",
+        availableAt: sql`now() + interval '1 minute' * power(2, attempts)`,
+      }).where(owned);
       failed += 1;
     }
   }

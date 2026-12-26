@@ -1,3 +1,4 @@
+import { resolveDeliveryLink } from "../../src/server/booking/notifications";
 import { Temporal } from "@js-temporal/polyfill";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, expect, test } from "vitest";
@@ -40,7 +41,7 @@ function bucharestMs(date: string, time: string) {
 function extractHashToken(payload: unknown): string {
   const links = (payload as { links?: { url: string }[] })?.links ?? [];
   for (const link of links) {
-    const match = link.url.match(/#([A-Za-z0-9_-]+)$/);
+    const match = resolveDeliveryLink(link).match(/#([A-Za-z0-9_-]+)$/);
     if (match) return match[1];
   }
   throw new Error("No hash token found in notification payload");

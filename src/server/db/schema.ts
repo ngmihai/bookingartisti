@@ -341,6 +341,8 @@ export const contracts = pgTable("contracts", {
   signerIp: inet("signer_ip"),
   signerUserAgent: text("signer_user_agent"),
   emailedAt: instant(),
+  pdfRetentionUntil: instant(),
+  pdfPurgedAt: instant(),
   retentionUntil: instant(),
   purgedAt: instant(),
 });
@@ -367,7 +369,22 @@ export const notificationOutbox = pgTable("notification_outbox", {
   dedupeKey: text("dedupe_key").notNull().unique(),
   status: text().notNull(),
   attempts: integer().notNull().default(0),
-});
+  createdAt: instant().notNull().defaultNow(),
+  availableAt: instant().notNull().defaultNow(),
+  claimedAt: instant(),
+  leaseUntil: instant(),
+  claimId: uuid("claim_id"),
+  sentAt: instant(),
+  failureCategory: text("failure_category"),
+}, t => [index("outbox_due").on(t.availableAt,t.id).where(sql`${t.status} in ('pending','failed','sending')`)]);
+
+export const rateLimitBuckets = pgTable("rate_limit_buckets", {
+  identifier: text().notNull(),
+  operation: text().notNull(),
+  windowStart: instant().notNull(),
+  count: integer().notNull(),
+  expiresAt: instant().notNull(),
+}, t => [primaryKey({columns:[t.identifier,t.operation,t.windowStart]}), index("limit_cleanup").on(t.expiresAt)]);
 
 export const auditLog = pgTable("audit_log", {
   id: id(),
