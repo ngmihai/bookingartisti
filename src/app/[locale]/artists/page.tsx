@@ -59,7 +59,16 @@ export default async function ArtistsPage({ params, searchParams }: PageProps<"/
     getTranslations("Search"),
     getTranslations("Catalogue"),
   ]);
-  const href = (page: number) => ({ pathname: "/artists" as const, query: { ...(q?{q}:{}),...(genre?{genre}:{}),...(city?{city}:{}),...(date?{date}:{}), page } });
+  const href = (page: number) => ({
+    pathname: "/artists" as const,
+    query: {
+      ...(q ? { q } : {}),
+      ...(genre ? { genre } : {}),
+      ...(city ? { city } : {}),
+      ...(date ? { date } : {}),
+      page,
+    },
+  });
   return (
     <>
       <h1 className="public-title mb-8 mt-6">

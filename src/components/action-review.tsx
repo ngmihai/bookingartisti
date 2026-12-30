@@ -125,7 +125,7 @@ export function ActionReview() {
               <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} {...noPasswordManager} />
             </label>
           )}
-          {errorCode && <p role="alert" className="text-sm font-semibold text-accent">{t(errorCode as "errorFailed")}</p>}
+          {errorCode && <p role="alert" className="text-sm font-semibold text-alert">{t(errorCode as "errorFailed")}</p>}
           <button
             type="button"
             className="primary w-fit"

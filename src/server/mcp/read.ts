@@ -102,7 +102,25 @@ export async function readTool(name: keyof typeof reads, raw: unknown) {
             ),
           ),
       ]);
-      return { ...artist, scheduleRevision: artist.scheduleRevision ?? 0, texts, styles, links, weekly };
+      // Do not forward arbitrary URL parameters or private links to a connector.
+      const showcase = links.flatMap((link) => {
+        try {
+          const url = new URL(link.url);
+          if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return [];
+          if (!/(^|\.)(youtube\.com|youtu\.be|spotify\.com|instagram\.com)$/i.test(url.hostname)) return [];
+          return [link];
+        } catch {
+          return [];
+        }
+      });
+      return {
+        ...artist,
+        scheduleRevision: artist.scheduleRevision ?? 0,
+        texts,
+        styles,
+        links: showcase,
+        weekly,
+      };
     }
     case "list_bookings": {
       const { date, artistId, limit, offset } = listing.parse(raw);

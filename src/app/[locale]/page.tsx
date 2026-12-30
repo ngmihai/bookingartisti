@@ -1,9 +1,10 @@
 import { ArtistCard } from "@/components/artist-card";
-import {ArtistAsk} from "@/components/artist-ask";
-import {askEnabled} from "@/server/ask/provider";
+import { ArtistAsk } from "@/components/artist-ask";
+import { askEnabled } from "@/server/ask/provider";
 import { ArtistSearch } from "@/components/artist-search";
 import { ArtistAvatar } from "@/components/artist-photo";
 import { listFeaturedArtists, listGenresAndEventTypes } from "@/server/artist-search";
+import { longestInquiryHours } from "@/server/catalogue";
 import { getDb } from "@/server/db";
 import { dateLimits } from "@/search-schema";
 import { Link } from "@/i18n/navigation";
@@ -38,13 +39,14 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
   const t = await getTranslations("Home");
-  const [actor, format, { items }, { genres }] = await Promise.all([
+  const [actor, format, { items }, { genres }, hours] = await Promise.all([
     getActor(),
     getFormatter(),
     listFeaturedArtists(getDb(), locale),
     listGenresAndEventTypes(getDb(), locale),
+    longestInquiryHours(getDb()),
   ]);
-  const Finder=askEnabled()?ArtistAsk:ArtistSearch;
+  const Finder = askEnabled() ? ArtistAsk : ArtistSearch;
   const lead = items.find((a) => a.photoId);
   return (
     <div className="shell mx-auto flex min-h-svh flex-col">
@@ -112,7 +114,7 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
                 >
                   {i + 1}
                 </span>
-                {t(step)}
+                {step === "two" && hours ? t("timed", { hours }) : t(step)}
               </li>
             ))}
           </ol>

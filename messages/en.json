@@ -25,7 +25,8 @@
     "one": "Pick an artist, date and hours.",
     "two": "Send your request and wait for the artist’s reply.",
     "three": "Sign the contract and pay the deposit.",
-    "all": "All artists"
+    "all": "All artists",
+    "timed": "The artist has up to {hours} h to respond."
   },
   "Language": {
     "label": "Language",
@@ -489,7 +490,7 @@
     "go": "Find artists",
     "open": "See availability",
     "travel": "Ask about travel to {city}",
-    "local": "Based nearby",
+    "local": "Based in your chosen city",
     "waiting": "Waiting list",
     "reset": "Clear filters",
     "next": "Next artists",
@@ -499,7 +500,8 @@
     "closed": "No hours available. Try another date or look for a waiting list.",
     "invalid": "Check the location and choose a date in the next 12 months.",
     "gig": "Also playing in {city}",
-    "busy": "Searching…"
+    "busy": "Searching…",
+    "eventMatch": "A match for your event type"
   },
   "Ask": {
     "label": "Tell me a little about your event.",

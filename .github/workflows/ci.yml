@@ -44,3 +44,14 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Exercise local Ask and OAuth approval
+        env:
+          BETTER_AUTH_URL: http://localhost:3100
+          AI_ASK_ENABLED: "true"
+          ASK_DEMO: "true"
+          MCP_ENABLED: "true"
+          MCP_WRITES_ENABLED: "true"
+          TEST_AGENCY: "true"
+        run: |
+          npm run agency:register -- ChatGPT https://example.invalid/return
+          npm run test:e2e -- --project=desktop artists.spec.ts search.spec.ts

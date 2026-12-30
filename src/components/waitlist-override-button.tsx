@@ -72,7 +72,7 @@ export function WaitlistOverrideButton({ entryId }: { entryId: string }) {
         </button>
       </div>
       {feedback && (
-        <p role="alert" className="text-xs font-semibold text-accent">{feedback.text}</p>
+        <p role="alert" className="text-xs font-semibold text-alert">{feedback.text}</p>
       )}
     </form>
   );

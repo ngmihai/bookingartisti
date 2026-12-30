@@ -35,6 +35,9 @@ const privatePaths = [
   "/verify",
   "/en/verify",
   "/api/v1/calendar/:path*",
+  "/api/auth/:path*",
+  "/api/mcp",
+  "/api/v1/ask",
 ];
 
 export default withNextIntl({

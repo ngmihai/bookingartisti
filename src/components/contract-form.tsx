@@ -194,7 +194,7 @@ export function ContractForm(props: ContractProps) {
           </div>
 
           {errorKey && (
-            <p role="alert" className="text-sm font-semibold text-accent">{t(errorKey as "errorFailed")}</p>
+            <p role="alert" className="text-sm font-semibold text-alert">{t(errorKey as "errorFailed")}</p>
           )}
 
           <button type="submit" className="primary w-fit" disabled={pending}>

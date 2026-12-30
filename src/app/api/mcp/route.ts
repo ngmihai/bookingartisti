@@ -1,3 +1,4 @@
+import { readJson } from "@/server/json-request";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { authenticate } from "@/server/mcp/access";
 import { agencyServer } from "@/server/mcp/server";
@@ -21,21 +22,7 @@ export async function POST(req: Request) {
           "WWW-Authenticate": `Bearer resource_metadata="${appOrigin()}/.well-known/oauth-protected-resource/api/mcp", scope="agency:read"`,
         },
       });
-    const reader = req.body?.getReader();
-    if (!reader) return new Response(null, { status: 400 });
-    const parts: Uint8Array[] = [];
-    let bytes = 0;
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      bytes += value.length;
-      if (bytes > 65536) {
-        await reader.cancel();
-        return new Response(null, { status: 413 });
-      }
-      parts.push(value);
-    }
-    const parsedBody = JSON.parse(Buffer.concat(parts).toString());
+    const parsedBody = await readJson(req, 65536);
     if (Array.isArray(parsedBody)) return new Response(null, { status: 400 });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
@@ -50,8 +37,8 @@ export async function POST(req: Request) {
     } finally {
       await server.close();
     }
-  } catch {
-    return new Response(null, { status: 400 });
+  } catch (error) {
+    return new Response(null, { status: error instanceof RangeError ? 413 : 400 });
   }
 }
 export function GET() {

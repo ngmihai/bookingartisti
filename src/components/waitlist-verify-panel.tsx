@@ -86,11 +86,11 @@ export function WaitlistVerifyPanel() {
       {info.alreadyVerified ? (
         <p role="status" className="font-semibold">{t("verifiedHeading")}</p>
       ) : blocked ? (
-        <p role="alert" className="text-sm font-semibold text-accent">{t("verifyInvalid")}</p>
+        <p role="alert" className="text-sm font-semibold text-alert">{t("verifyInvalid")}</p>
       ) : (
         <>
           <p className="text-sm text-muted">{t("verifySubtitle")}</p>
-          {errorKey && <p role="alert" className="text-sm font-semibold text-accent">{t(errorKey as "verifyInvalid")}</p>}
+          {errorKey && <p role="alert" className="text-sm font-semibold text-alert">{t(errorKey as "verifyInvalid")}</p>}
           <button
             type="button"
             className="primary w-full sm:w-fit"

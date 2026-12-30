@@ -19,6 +19,10 @@ export async function checkAgency(page: Page, client: APIRequestContext) {
     response_type: "code",
     scope: "agency:read agency:propose offline_access",
   };
+  const metadata = await client.get("/.well-known/oauth-protected-resource/api/mcp");
+  expect((await metadata.json()).resource).toBe(resource);
+  const authorization = await client.get("/.well-known/oauth-authorization-server/api/auth");
+  expect((await authorization.json()).code_challenge_methods_supported).toEqual(["S256"]);
   const denied = await browser.post(resource, { data: {} });
   expect(denied.status()).toBe(401);
   const bad = await browser.get("/api/auth/oauth2/authorize", {
@@ -53,6 +57,12 @@ export async function checkAgency(page: Page, client: APIRequestContext) {
       headers: { authorization: "Bearer " + access, accept: "application/json, text/event-stream" },
       data: { jsonrpc: "2.0", id: 1, method, params },
     });
+  const initialized = await call("initialize", {
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "local-test", version: "1" },
+  });
+  expect((await initialized.json()).result?.serverInfo?.name).toBe("bookingartisti");
   const list = await call("tools/list", {});
   expect(list.status(), "tools").toBe(200);
   const tools = (await list.json()).result?.tools;

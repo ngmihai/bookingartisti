@@ -22,7 +22,11 @@ export function ArtistCard({
       href={{
         pathname: "/artists/[slug]",
         params: { slug: a.slug },
-        query: { ...(day?{date:day.date}:{}), ...(city?{city}:{}), ...(eventType?{eventType}:{}) },
+        query: {
+          ...(day ? { date: day.date } : {}),
+          ...(city ? { city } : {}),
+          ...(eventType ? { eventType } : {}),
+        },
       }}
     >
       <div className="relative overflow-hidden rounded-xl">
@@ -49,6 +53,7 @@ export function ArtistCard({
           .join(" · ")}
       </p>
       {a.tagline && <p className="mt-2 line-clamp-2">{a.tagline}</p>}
+      {a.eventMatch && <p className="mt-2 font-medium">{t("eventMatch")}</p>}
       {city && a.travel && <p className="mt-2 font-medium">{t(a.travel, { city })}</p>}
       {!!day?.cities.length && <p>{t("gig", { city: day.cities.join(", ") })}</p>}
       <span className="mt-3 inline-flex min-h-11 items-center gap-2 font-bold group-hover:underline">

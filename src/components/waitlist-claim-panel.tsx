@@ -111,7 +111,7 @@ export function WaitlistClaimPanel({ eventTypes }: { eventTypes: readonly EventT
 
       {info.expired ? (
         <div className="grid gap-3">
-          <p role="alert" className="text-sm font-semibold text-accent">{t("claimExpired")}</p>
+          <p role="alert" className="text-sm font-semibold text-alert">{t("claimExpired")}</p>
           <Link className="text-link w-fit" href={{ pathname: "/artists/[slug]", params: { slug: info.artistSlug } }}>
             ← {tb("backToArtist")}
           </Link>
@@ -141,7 +141,7 @@ export function WaitlistClaimPanel({ eventTypes }: { eventTypes: readonly EventT
               <textarea name="message" rows={2} maxLength={2000} {...noPasswordManager} />
             </label>
             {errorKey && (
-              <p role="alert" className="text-sm font-semibold text-accent">
+              <p role="alert" className="text-sm font-semibold text-alert">
                 {errorKey === "invalidInput" ? tb("invalidInput") : t(errorKey as "claimExpired")}
               </p>
             )}

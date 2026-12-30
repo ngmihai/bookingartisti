@@ -25,7 +25,8 @@
     "one": "Alegi artistul, data și orele.",
     "two": "Trimiți cererea și aștepți răspunsul artistului.",
     "three": "Semnezi contractul și plătești avansul.",
-    "all": "Toți artiștii"
+    "all": "Toți artiștii",
+    "timed": "Artistul are până la {hours} h să răspundă cererii."
   },
   "Language": {
     "label": "Limbă",
@@ -499,7 +500,8 @@
     "closed": "Nu am găsit ore libere. Încearcă altă dată sau vezi unde poți intra pe lista de așteptare.",
     "invalid": "Verifică localitatea și alege o dată în următoarele 12 luni.",
     "gig": "Cântă și în {city}",
-    "busy": "Căutăm…"
+    "busy": "Căutăm…",
+    "eventMatch": "Potrivit pentru acest tip de eveniment"
   },
   "Ask": {
     "label": "Spune-mi pe scurt despre evenimentul tău.",

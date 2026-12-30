@@ -1,3 +1,5 @@
+import { NextResponse } from "next/server";
+import { symmetricEncrypt } from "better-auth/crypto";
 import { auth, getActor } from "@/server/auth";
 import { appOrigin } from "@/server/config";
 import { mcpEnabled, resource, scopes } from "@/server/mcp/config";
@@ -18,7 +20,21 @@ async function oauth(req: Request, ctx: RouteContext<"/api/auth/oauth2/[endpoint
   try {
     if (endpoint === "token" || endpoint === "revoke") return await auth().handler(req);
     const actor = await getActor();
-    if (!actor) return endpoint === "authorize" ? Response.redirect(appOrigin() + "/login") : deny();
+    if (!actor) {
+      if (endpoint !== "authorize") return deny();
+      const query = new URL(req.url).search;
+      if (query.length > 1600) return deny();
+      const response = NextResponse.redirect(appOrigin() + "/login");
+      const value = await symmetricEncrypt({ key: process.env.BETTER_AUTH_SECRET!, data: query });
+      response.cookies.set("ba_resume", value, {
+        httpOnly: true,
+        secure: appOrigin().startsWith("https:"),
+        sameSite: "lax",
+        maxAge: 600,
+        path: "/",
+      });
+      return response;
+    }
     if (actor.role !== "admin") return new Response(null, { status: 403 });
     const consent = endpoint === "consent";
     if (consent && req.headers.get("origin") !== appOrigin()) return deny();

@@ -14,7 +14,7 @@ export function AccessForm({ verify = false }: { verify?: boolean }) {
       if (!verify) return await requestLink(form);
       const valid = await confirmLink(window.location.hash.slice(1));
       if (!valid) return "expired";
-      window.location.replace(getPathname({ locale, href: "/dashboard" }));
+      window.location.replace(typeof valid==="string"?valid:getPathname({ locale, href: "/dashboard" }));
       return "";
     } catch {
       return "failed";

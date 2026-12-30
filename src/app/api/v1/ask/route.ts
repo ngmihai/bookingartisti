@@ -1,3 +1,4 @@
+import { readJson } from "@/server/json-request";
 import { NextRequest, NextResponse } from "next/server";
 import { askSchema } from "@/ask-schema";
 import { askEnabled } from "@/server/ask/provider";
@@ -20,9 +21,7 @@ export async function POST(req: NextRequest) {
   const ip = requestAddress(req.headers);
   if (!(await consumeLimit("ask", ip, 10, 600)).allowed) return fail(429);
   try {
-    const raw = await req.text();
-    if (raw.length > 8192) return fail(413);
-    const parsed = askSchema.safeParse(JSON.parse(raw));
+    const parsed = askSchema.safeParse(await readJson(req, 8192));
     if (!parsed.success) return fail(400);
     if (
       !(await consumeLimit("ask-burst", ip, 3, 60)).allowed &&
@@ -43,7 +42,7 @@ export async function POST(req: NextRequest) {
         path: "/api/v1/ask",
       });
     return res;
-  } catch {
-    return fail(503);
+  } catch (error) {
+    return fail(error instanceof RangeError ? 413 : error instanceof SyntaxError ? 400 : 503);
   }
 }

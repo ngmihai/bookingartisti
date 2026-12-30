@@ -4,7 +4,9 @@ import { saveSchedule } from "@/server/booking/schedules";
 import { writeAudit } from "@/server/audit";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
+import { cookies,headers } from "next/headers";
+import {symmetricDecrypt} from "better-auth/crypto";
+import {mcpEnabled} from "@/server/mcp/config";
 import { getLocale } from "next-intl/server";
 import { z } from "zod";
 import { emailSchema, inviteSchema, profileSchema } from "@/artist-schema";
@@ -40,6 +42,15 @@ export async function confirmLink(token: string) {
   if (!z.string().min(1).max(256).safeParse(token).success) return false;
   try {
     await auth().api.magicLinkVerify({ headers: await headers(), query: { token } });
+    if(mcpEnabled()){
+      const jar=await cookies();
+      const resume=jar.get("ba_resume")?.value;
+      if(resume){
+        jar.delete("ba_resume");
+        const query=await symmetricDecrypt({key:process.env.BETTER_AUTH_SECRET!,data:resume}).catch(()=>"");
+        if(query.startsWith("?"))return "/api/auth/oauth2/authorize"+query;
+      }
+    }
     return true;
   } catch {
     return false;

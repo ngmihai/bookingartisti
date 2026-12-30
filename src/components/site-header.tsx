@@ -55,9 +55,9 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
     <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 py-4 sm:py-6 lg:flex-nowrap lg:gap-x-6">
       <a
         href={getPathname({ locale, href: "/" })}
-        className="order-1 flex shrink-0 items-center gap-1.5 text-base font-extrabold tracking-[-0.05em] whitespace-nowrap sm:gap-2 sm:text-xl lg:text-2xl"
+        className="order-1 flex min-h-11 shrink-0 items-center gap-1.5 max-[360px]:text-[13px] text-base font-extrabold tracking-[-0.05em] whitespace-nowrap sm:gap-2 sm:text-xl lg:text-2xl"
       >
-        <SoundMark className="size-6 shrink-0 text-accent sm:size-8 lg:size-9" />
+        <SoundMark className="size-6 shrink-0 max-[360px]:hidden text-accent sm:size-8 lg:size-9" />
         {t("brand")}
       </a>
 
@@ -77,7 +77,7 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
               hrefLang={option}
               aria-label={language(option)}
               aria-current={option === locale ? "page" : undefined}
-              className="inline-flex min-h-11 items-center px-2 text-muted hover:text-ink aria-[current]:text-ink aria-[current]:underline aria-[current]:decoration-accent aria-[current]:decoration-2 aria-[current]:underline-offset-6"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center px-2 text-muted hover:text-ink max-[430px]:aria-[current]:hidden aria-[current]:text-ink aria-[current]:underline aria-[current]:decoration-accent aria-[current]:decoration-2 aria-[current]:underline-offset-6"
             >
               {language(`${option}Short`)}
             </a>

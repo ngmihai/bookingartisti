@@ -1,3 +1,4 @@
+import {destination} from "../../search-schema";
 import { Temporal } from "@js-temporal/polyfill";
 import { and, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -87,7 +88,7 @@ export function gigCities(slots: readonly Slot[], day: Interval, windows: readon
     if (slot.status !== "confirmed" || !overlaps(slot.eventRange, day)) continue;
     if (!windows.some((window) => overlaps(slot.blockedRange, window))) continue;
     const label = slot.city.trim();
-    if (!label) continue;
+    if (!destination.safeParse(label).success) continue;
     cities.set(label.normalize().toLocaleLowerCase("ro"), label);
   }
   return [...cities.values()];

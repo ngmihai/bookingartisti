@@ -36,6 +36,10 @@ export function ArtistSearch({ genres, limits, filters = {}, home = false }: Sea
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, []);
+  useEffect(() => {
+    // A clear-filters link keeps this component mounted across navigations.
+    if (!filters.q && !filters.genre && !filters.city && !filters.date && !home) form.current?.reset();
+  }, [filters.q, filters.genre, filters.city, filters.date, home]);
   function navigate(replace: boolean) {
     clearTimeout(timer.current);
     if (!form.current?.checkValidity()) return;

@@ -22,12 +22,12 @@ test("OS theme default tracks system preference and Light/Dark toggles persist a
   await page.goto("/en");
   const root = page.locator("html");
   const choice = (name: string) => page.getByRole("button", { name, exact: true });
-  await expect(choice("System")).toHaveCount(0);
-  await expect(choice("Dark")).toHaveAttribute("aria-pressed", "true");
+  await expect(choice("Use device theme")).toHaveAttribute("aria-pressed", "true");
+  await expect(choice("Dark")).toHaveAttribute("aria-pressed", "false");
   await expect(root).toHaveClass(/dark/);
   const dark = await page.locator("body").evaluate((body) => getComputedStyle(body).backgroundColor);
   await page.emulateMedia({ colorScheme: "light" });
-  await expect(choice("Light")).toHaveAttribute("aria-pressed", "true");
+  await expect(choice("Use device theme")).toHaveAttribute("aria-pressed", "true");
   await expect(root).toHaveClass(/light/);
   await expect(page.locator("body")).not.toHaveCSS("background-color", dark);
   await choice("Dark").click();
@@ -40,7 +40,7 @@ test("OS theme default tracks system preference and Light/Dark toggles persist a
   await expect(root).toHaveAttribute("lang", "ro");
   await expect(root).toHaveClass(/light/);
   await expect(choice("Deschisă")).toHaveAttribute("aria-pressed", "true");
-  await expect(choice("Sistem")).toHaveCount(0);
+  await expect(choice("Urmează dispozitivul")).toHaveAttribute("aria-pressed","false");
   await choice("Închisă").click();
   await expect(root).toHaveClass(/dark/);
 });

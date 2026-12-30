@@ -86,8 +86,14 @@ export function parseChange(tool: string, raw: unknown): Change {
     // Optional fields with defaults must never overwrite omitted profile fields.
     const source = (raw as { patch: Record<string, unknown> }).patch;
     data.patch = Object.fromEntries(Object.entries(data.patch).filter(([k]) => Object.hasOwn(source, k)));
-    for (const v of Object.values(data.patch)) {
-      if (typeof v === "string" && /@|(?:\d[ .-]*){7,}|[?#]|\b(cnp|token|password)\b/i.test(v))
+    for (const [key, v] of Object.entries(data.patch)) {
+      if (v && typeof v === "string" && ["youtube", "spotify", "instagram", "website"].includes(key)) {
+        const url = new URL(v);
+        if (url.protocol !== "https:" || url.username || url.password || url.hash || url.search)
+          throw new Error();
+        continue;
+      }
+      if (typeof v === "string" && /@|(?:\d[ .-]*){7,}|https?:|\b(cnp|token|password)\b/i.test(v))
         throw new Error();
     }
   }

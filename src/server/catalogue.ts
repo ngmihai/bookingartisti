@@ -1,11 +1,11 @@
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, or,sql } from "drizzle-orm";
 import type { Locale } from "next-intl";
 import { z } from "zod";
 import { loadMonthAvailability, monthSchema } from "./booking/load-availability";
 import { readPhoto } from "./photo";
 import type { Database } from "./db";
 import {
-  artistGenres, artistLinks, artistMedia, artists, artistTranslations, genres, genreTranslations,
+  globalSettings,artistSettings,artistGenres, artistLinks, artistMedia, artists, artistTranslations, genres, genreTranslations,
 } from "./db/schema";
 
 type Reader = Pick<Database, "select">;
@@ -117,4 +117,10 @@ export async function loadPublicMonth(db: Reader, slug: string, month: string, n
     .where(and(eq(artists.slug, slug), eq(artists.isPublic, true)));
   if (!artist) return null;
   return loadMonthAvailability(db, artist.id, month, { now, city });
+}
+
+export async function longestInquiryHours(db:Reader){
+ const [row]=await db.select({hours:sql<number>`max(coalesce(${artistSettings.inquiryHours},${globalSettings.inquiryHours}))`})
+   .from(artists).crossJoin(globalSettings).leftJoin(artistSettings,eq(artists.id,artistSettings.artistId)).where(eq(artists.isPublic,true));
+ return row?.hours??null;
 }

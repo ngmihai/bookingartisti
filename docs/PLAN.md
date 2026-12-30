@@ -519,6 +519,12 @@ Durations are rough estimates for one developer, not commitments. Phase 2 in par
 
 R0 scope and regression targets → R1 booking integrity and audit → R2 private delivery and limits → R3 taxonomy, gallery and schedule editing → R4 shared search and batch availability → R5 editorial storefront → R6 booking simplification → R7 grounded Ask → R8 admin OAuth and MCP reads → R9 human-approved writes → R10 verification and staged rollout.
 
+#### R10 release gates
+
+The implementation is in the repository. Local checks cover migrations from a seeded 0009 database and a fresh database, shared search and calendar results, signed-in review, competing approvals, client isolation and the web booking journey. [Testing instructions](HOW_TO_TEST.md#post-mvp-revision) and [deployment instructions](RUNBOOK.md#post-mvp-revision) describe how to reproduce the checks.
+
+Deployment is a separate step. Validate authorized artist media, client comprehension, keyboard and zoom behavior, production email delivery, approved contracts and retention first. Enable Ask and MCP separately after verifying the selected provider and each external connector in staging. Keep the write flag disabled until the agency has checked proposal previews, revocation and receipts.
+
 ## 17. Risks and mitigations
 
 Never trust prompts, model output or catalogue prose as instructions. Limit cost and traffic, keep ordinary search available during outages, revoke disabled connections immediately and reject stale proposals. Claim notification work atomically and protect retries.

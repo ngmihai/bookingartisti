@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import {
-  artistGenres, artists, artistSettings, artistTranslations, availabilityRules, bookings, bookingSlots,
+  artistEventTypes,eventTypes,artistGenres, artists, artistSettings, artistTranslations, availabilityRules, bookings, bookingSlots,
   genres, holds, users,
 } from "../src/server/db/schema";
 import { databaseTask } from "./database-task";
@@ -71,6 +71,8 @@ void databaseTask("Seed", async (db) => {
           target: [artistTranslations.artistId, artistTranslations.locale], set: { bio },
         });
       }
+      const [event]=await tx.select({id:eventTypes.id}).from(eventTypes).where(eq(eventTypes.key,performer.genre==="jazz"?"wedding":"baptism"));
+      if(event)await tx.insert(artistEventTypes).values({artistId:performer.id,eventTypeId:event.id}).onConflictDoNothing();
       const [genre] = await tx.select({ id: genres.id }).from(genres).where(eq(genres.key, performer.genre));
       if (genre) {
         await tx.insert(artistGenres).values({ artistId: performer.id, genreId: genre.id }).onConflictDoNothing();

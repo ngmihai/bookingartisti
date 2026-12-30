@@ -102,7 +102,7 @@ Open **two separate browser windows** so your visitor session and your artist/ad
 3. Click **EN** in the header:
    - **Expected:** URL changes to `/en` and copy switches to English. Click **RO** to return to Romanian (`/`).
 4. Open browser DevTools (`Cmd+Opt+I` / `F12`), toggle Device Toolbar (`Cmd+Shift+M`), and set width to **`375 × 667`** (iPhone SE):
-   - **Expected:** Top row keeps `BookingArtisti` + `RO EN` + compact 2-button theme switcher on one clean line; the hero keeps **Artiști →**, **Rezervările mele**, and **Ești artist? Intră în cont →** above the fold without duplicate header links or horizontal overflow. On inner pages (`/artisti`), a single-row 3-pill strip (**Artiști**, **Rezervările mele**, **Cont artist**) appears in the header.
+   - Check that the brand, alternate language and theme controls fit the top row at 375 px. A second row contains **Artiști**, **Rezervările mele** and **Cont artist**. Choose the monitor icon to resume following the system. The first screen should show a search action without horizontal scrolling.
 
 ---
 
@@ -110,7 +110,7 @@ Open **two separate browser windows** so your visitor session and your artist/ad
 1. In **Window A**, click **Artiști** (`http://localhost:3000/artisti`).
 2. Filter by **Jazz** and **Folk**, then click **Orbita Demo** (`/artisti/demo-orbita`).
 3. In the calendar, click the **orange Saturday** (`Parțial disponibil` — two Saturdays ahead):
-   - **Expected:** Shows *"Deja ocupat în Brașov în alt interval — orele de mai jos rămân libere"* with `16:00 – 18:00` (`2 h`) and `20:00 – 23:00` (`3 h`).
+   - **Expected:** Shows *"Artistul cântă și în Brașov. Orele de mai jos sunt libere."* with `16:00 – 18:00` (`2 h`) and `20:00 – 23:00` (`3 h`).
    - **Privacy check:** Only the city (`Brașov`) is visible — never the client's name, email, phone, event type, or venue.
 
 ---
@@ -120,8 +120,8 @@ Open **two separate browser windows** so your visitor session and your artist/ad
    - *(Notice the fallback avatar renders **ED** — and 3+ word artist names show up to 4 initials automatically if no photo is uploaded.)*
 2. **Step 1 (`1. Dată și ore`):**
    - Click any **green available Saturday** (`Disponibil`), or click a dimmed green Saturday in an adjacent month row (e.g. `6 martie` inside February 2027) to watch the calendar switch months and show a brief *"Mutat la ..."* notice.
-   - Use the **quick duration chips** (`1 h`, `2 h`, `3 h`, `4 h`, `Toată fereastra`) or adjust `De la: 18:00` / `Până la: 22:00`, watching the slim day timeline bar update live.
-   - **Single-day shortcut:** click **Continuă cu acest interval →** to jump straight to Step 2.
+   - Use the **quick duration chips** (`1 h`, `2 h`, `3 h`, `4 h`, `Eveniment complet`) or adjust `De la: 18:00` / `Până la: 22:00`, watching the slim day timeline bar update live.
+   - **Single-day shortcut:** click **Continuă cu aceste ore →** to jump straight to Step 2.
    - **Multi-day / mobile bottom sheet check:** click **Adaugă la cerere** instead; on desktop the accented **Cererea ta** bar appears above the calendar, while on mobile (`375×667`) a single sticky bottom bar appears — tap its left side (**Vezi ⌃**) to open the bottom sheet drawer, inspect/remove intervals, or tap **Continuă →**.
 3. **Step 2 (`2. Detalii`):** Fill in **Trimite solicitarea**:
    - **Tip eveniment:** `Nuntă`
@@ -186,7 +186,7 @@ You can test the artist configuration page either **directly as the artist** (se
    - Scroll to **Reguli de rezervare și notificări**.
    - Change **Durată minimă pe rezervare** from `Implicit (1 h)` to **`3 h`** and click **Salvează profilul**.
    - In **Window A**, reload `http://localhost:3000/artisti/demo-ecou` and click a green Saturday (`16:00 – 23:00`):
-     - **Expected:** The default interval jumps to **`3 h`** (`16:00 – 19:00`), quick duration chips hide `1 h` and `2 h` (showing `3 h`, `4 h`, `Toată fereastra`), `Până la` cannot pick anything shorter than 3 hours, and `Durată minimă: 3 h` is displayed.
+     - **Expected:** The default interval jumps to **`3 h`** (`16:00 – 19:00`), quick duration chips hide `1 h` and `2 h` (showing `3 h`, `4 h`, `Eveniment complet`), `Până la` cannot pick anything shorter than 3 hours, and `Durată minimă: 3 h` is displayed.
    - Switch **Durată minimă pe rezervare** back to **`Implicit (1 h)`** (or `2 h`) and save so your test artist stays ready.
 3. **Test City Visibility, Notification Toggles & Waitlist Control:**
    - **Show gig city (`Arată orașul unui eveniment confirmat...`):** Toggle off on `Orbita Demo` and save → reload `/artisti/demo-orbita` and click the `Parțial disponibil` Saturday → the *"Deja ocupat în Brașov..."* line disappears (re-enable afterwards).
@@ -210,7 +210,7 @@ You can test the artist configuration page either **directly as the artist** (se
 
 ### Scenario 8 — Client "My Reservations" Portal (`/rezervarile-mele`)
 1. In **Window A**, click **Rezervările mele** in the header (`http://localhost:3000/rezervarile-mele`).
-   - **Expected:** Under **Vizualizate recent pe acest dispozitiv**, your `BA-XXXXXXXX` quick link is listed from local browser storage.
+   - **Expected:** Under **Vizualizate recent pe acest dispozitiv**, your `BA-XXXXXXXX` quick link is available in this tab for up to one hour.
 2. Enter **`andrei@example.invalid`** in the email lookup form and click **Trimite linkul de acces**.
    - *(Try a non-existent email like `nobody@example.invalid` too — notice the message on screen is identical so nobody can probe which emails have bookings, while Mailpit receives zero emails for `nobody@example.invalid`.)*
 3. Open the link sent to `andrei@example.invalid` in **Mailpit** (`/rezervarile-mele#<token>`):
@@ -307,3 +307,46 @@ npx playwright test --ui
 ## Post-MVP revision
 
 Regression targets include 320/360/375/390/768/1024/1440px, both locales and themes, keyboard-only and 200% zoom. Ask five inexperienced visitors to identify each primary action in three seconds and send an inquiry unaided. Require four successes and universal understanding that no payment or confirmation occurred.
+
+### Local release checks
+
+Use a fresh disposable PostgreSQL 17 database with `ALLOW_DEMO_DATA=true`. Keep Resend, remote storage and external provider credentials empty. Playwright starts the app on port 3100 and its test inbox on 38179. Stop other processes using those ports first.
+
+```sh
+npm run check:messages
+npm run typecheck
+npm run lint
+npm test
+npm run db:migrate
+npm run db:seed
+npm run db:seed
+npm run test:db
+npm run search:reindex
+npm run benchmark:search
+npm run build
+npm run test:e2e
+```
+
+The benchmark inserts 500 fictional performers in a transaction, measures 20 warm requests per case and rolls back. The date test includes the real weekly schedule and availability engine. It measures service latency on the local database. Run it in isolation to compare releases.
+
+### Exercise the optional paths
+
+Run the following once per fresh test database after the build. The callback address is a fixture. The test stops at the returned code and never navigates to that address. The local Ask adapter requires loopback and demo mode.
+
+```sh
+export BETTER_AUTH_URL=http://localhost:3100
+export AI_ASK_ENABLED=true ASK_DEMO=true
+export TEST_AGENCY=true MCP_ENABLED=true MCP_WRITES_ENABLED=true
+npm run agency:register -- ChatGPT https://example.invalid/return
+npm run test:e2e -- --project=desktop artists.spec.ts search.spec.ts
+```
+
+The agency test authorizes a separate client using S256, checks discovery, submits a profile proposal, verifies that the profile stays unchanged before approval, checks replay and a stale revision, then revokes access. Database tests cover racing booking approvals, missing private details and a confirmed-event cancellation attempt.
+
+### Manual acceptance
+
+1. From the homepage, try **Nuntă** and switch to **Caută după nume sau dată**. Use **Cluj** and an upcoming Saturday. Check the same results in English and reload the URL. Change to a weekday, clear filters and check that all fields reset.
+2. Open a card from the partially booked Saturday. Check the selected day, visible gig city, travel restrictions and prefilled destination. Select **Seară** only if 18–23 fits. Check a shortened day, two non-contiguous free periods, an overnight date and both DST transitions.
+3. Try a published gallery using keyboard navigation. Escape must close the viewer. Unpublish the artist and check the profile and photo endpoints in a new anonymous session. Allow for the five-minute public image cache.
+4. Force a provider timeout and a burst challenge in staging. Confirm that search remains usable and no inquiry, notification or hold is created by Ask.
+5. Exercise the consent screen in each external client with a staging admin. Reject a proposal, let one expire, and compare the audit trail after an approved change. A second user, a revoked connection and an artist account must all be unable to approve it.

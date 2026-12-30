@@ -57,6 +57,7 @@ export async function ask(
       .orderBy(sql`length(${artists.displayName}) desc`)
       .limit(1);
     if (match) intent.q = match.name;
+    if (!match && !text) throw new Error("No recognized music terms");
     if (text) {
       if (!(await reserve(db, vocabulary.today))) throw new Error("Budget");
       const result = await adapter.extract(text, vocabulary);

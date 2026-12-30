@@ -283,7 +283,7 @@ export function ClientPortal() {
       {portalState.kind !== "loaded" && (
         <section className="panel grid gap-4">
           {portalState.kind === "expired" && (
-            <p role="alert" className="text-sm font-semibold text-accent">{t("expired")}</p>
+            <p role="alert" className="text-sm font-semibold text-alert">{t("expired")}</p>
           )}
           <div>
             <h2 className="text-xl font-bold tracking-tight">{t("lookupHeading")}</h2>
@@ -298,10 +298,10 @@ export function ClientPortal() {
               <p role="status" className="text-sm font-semibold">{t("checkInbox")}</p>
             )}
             {emailStatus === "invalid" && (
-              <p role="alert" className="text-sm font-semibold text-accent">{t("invalidEmail")}</p>
+              <p role="alert" className="text-sm font-semibold text-alert">{t("invalidEmail")}</p>
             )}
             {emailStatus === "failed" && (
-              <p role="alert" className="text-sm font-semibold text-accent">{t("failed")}</p>
+              <p role="alert" className="text-sm font-semibold text-alert">{t("failed")}</p>
             )}
             <button type="submit" className="primary w-full sm:w-fit" disabled={sending}>
               {sending ? t("sending") : t("sendLink")}

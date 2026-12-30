@@ -90,6 +90,7 @@ export function AvailabilityCalendar({
     message: "",
   });
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [conflicting,setConflicting]=useState<SelectedInterval[]>([]);
   const [waitlistFallbackSlot, setWaitlistFallbackSlot] = useState<SelectedInterval | null>(null);
   const [waitlistJoined, setWaitlistJoined] = useState<{ date: string; aheadCount: number } | null>(null);
   const [waitlistErrorKey, setWaitlistErrorKey] = useState<string | null>(null);
@@ -241,7 +242,7 @@ export function AvailabilityCalendar({
           const day=fresh.find(d=>d?.date===slot.eventDate);
           return day && !day.free.some(w=>w.start<=slot.start&&slot.end<=w.end);
         });
-        if(waitlistEnabled&&conflicts.length)setWaitlistFallbackSlot(conflicts[0]);
+        if(waitlistEnabled&&conflicts.length){setConflicting(conflicts);setWaitlistFallbackSlot(conflicts[0]);}
         router.refresh();
       }
       const map: Record<string, string> = {
@@ -865,7 +866,7 @@ export function AvailabilityCalendar({
                               <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hp-field" />
                               {turnstileSiteKey && <TurnstileWidget resetKey={resetKey} siteKey={turnstileSiteKey} />}
                               {waitlistErrorKey && (
-                                <div role="alert" className="grid gap-1 text-sm font-semibold text-accent">
+                                <div role="alert" className="grid gap-1 text-sm font-semibold text-alert">
                                   <p>
                                     {waitlistErrorKey === "botCheckFailed" || waitlistErrorKey === "failed"
                                       ? tb(waitlistErrorKey as "failed")
@@ -1237,7 +1238,7 @@ export function AvailabilityCalendar({
                   <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hp-field" />
                   {turnstileSiteKey && <TurnstileWidget resetKey={resetKey} siteKey={turnstileSiteKey} />}
                   {errorKey && (
-                    <p role="alert" className="text-sm font-semibold text-accent">{tb(errorKey as "failed")}</p>
+                    <p role="alert" className="text-sm font-semibold text-alert">{tb(errorKey as "failed")}</p>
                   )}
 
                   <button type="submit" className="primary w-full" disabled={submitting}>
@@ -1257,6 +1258,11 @@ export function AvailabilityCalendar({
             >
               <div>
                 <h4 className="font-bold tracking-tight">{tw("joinTitle")}</h4>
+                <label className="field">{t("waitWindows")}
+                  <select value={conflicting.indexOf(waitlistFallbackSlot)} onChange={event=>setWaitlistFallbackSlot(conflicting[Number(event.target.value)])}>
+                    {conflicting.map((s,i)=><option key={s.start} value={i}>{longDay.format(atNoon(s.eventDate))} · {range(s.start,s.end,s.eventDate)}</option>)}
+                  </select>
+                </label>
                 <p className="mt-1 text-xs text-muted">{tw("joinHint")}</p>
               </div>
               <fieldset disabled={joiningWaitlist} className="grid gap-3">
@@ -1279,7 +1285,7 @@ export function AvailabilityCalendar({
                 <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hp-field" />
                 {turnstileSiteKey && <TurnstileWidget resetKey={resetKey} siteKey={turnstileSiteKey} />}
                 {waitlistErrorKey && (
-                  <div role="alert" className="grid gap-1 text-sm font-semibold text-accent">
+                  <div role="alert" className="grid gap-1 text-sm font-semibold text-alert">
                     <p>
                       {waitlistErrorKey === "botCheckFailed" || waitlistErrorKey === "failed"
                         ? tb(waitlistErrorKey as "failed")

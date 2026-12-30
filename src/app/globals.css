@@ -8,6 +8,7 @@
   --color-ink: light-dark(#1b1b19, #faf9f3);
   --color-muted: light-dark(#5d5d57, #b6b6ae);
   --color-accent: light-dark(#fa5023, #ff633a);
+  --color-alert: light-dark(#a42e0f, #ff886a);
   --color-control: light-dark(#eae9e3, #2b2b29);
   --color-rule: light-dark(#d9d8d0, #373734);
   --color-surface: light-dark(#fffefa, #20201e);

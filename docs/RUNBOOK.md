@@ -141,3 +141,47 @@ Roll out discovery first. Enable AI_ASK_ENABLED, MCP_ENABLED and MCP_WRITES_ENAB
 Use an isolated restored copy and a non-logging migration role. Preflight active waitlist duplicates by grouping artist, day and normalized phone or canonical email with the normalization in 0010. Review duplicates privately before running the migration. Resolve via the normal audited withdrawal workflow. Never dump contacts into build logs.
 Provision MAIL_LINK_SECRET independently of authentication and contract secrets before deployment. Drain old outbox retries. With data-owner authorization remove legacy links from delivered payloads using `UPDATE notification_outbox SET payload = payload - 'links' WHERE status = 'sent' AND payload ? 'links'`. Do not rotate the delivery key while retries are pending. The 23-hour retry deadline requires manual review of older unsent messages. Outside Vercel configure TRUSTED_IP_HEADER only behind an ingress that overwrites that header.
 Publish an approved contract version per locale with approved_by and approved_at before production signing. Set pdf_retention_until only under an approved document retention policy. Sensitive values never enter emailed PDFs.
+
+### Stage 1. Discovery
+
+Back up the database and rehearse the upgrade on a restored copy. The migration role needs `btree_gist` and `pg_trgm`. Apply migrations 0010–0016 together with `npm run db:migrate` before starting the new application. Leave all AI flags off. Never run the demo seed against production.
+
+- Compare booking and slot counts with the backup. Expect two search documents per artist. Profile and genre triggers maintain them. Run `npm run search:reindex` after a bulk import or reference-data repair.
+- Set a performer type, event suitability and a positive featured rank on selected public artists. Check that the agency has rights to every photograph. An artist without a photo gets cover art. A roster without featured ranks still supports search.
+- Check `GET /api/v1/artists` with `locale`, `q`, `genre`, `city`, `date` and `page`. Use a genre key or a category such as `type-live_band`. Pages default to 12 items and allow up to 24 via `limit`. Compare with `GET /api/v1/artists/{slug}/availability?date=YYYY-MM-DD&city=Cluj`. Both interpret dates in Romania and return time ranges in epoch milliseconds.
+- Verify both Turnstile keys and the authenticated proxy header. Missing trusted IP information shares one rate bucket across visitors. Check email retries, calendar cancellations and manual deposit recording in staging.
+
+### Stage 2. Read-only Ask
+
+Configure an approved HTTPS chat completions endpoint in `ASK_ENDPOINT`, its model in `ASK_MODEL` and its server-only key in `ASK_API_KEY`. It must accept JSON object output. Keep `ASK_DEMO=false` and `ALLOW_DEMO_DATA=false` outside local development. Set `AI_ASK_ENABLED=true` only after a staging test.
+
+The server accepts 600 characters and forwards recognized terms only. It allows one model request per turn with a five-second timeout and 250 output tokens. Unknown terms can be lost. The application assembles cards from public search results. The browser keeps the current filters. No chat transcript is stored. Fixed windows allow five turns per conversation in 20 minutes and ten requests per IP in ten minutes. A fourth request within the minute needs Turnstile.
+
+The proposed daily allowance is 500 cents with a reservation of 5 cents per provider call. Set `ASK_MAX_CALL_CENTS` at or above the approved model's maximum cost per call and `ASK_DAILY_CENTS` to the approved daily ceiling. This is a conservative reservation counter in Bucharest time. Configure a separate billing limit with the provider. Test rejection of unsafe inputs, empty results and provider failure. Switch off `AI_ASK_ENABLED` to restore conventional search immediately after redeployment.
+
+### Stage 3. Agency reads
+
+Set `BETTER_AUTH_URL` to the exact public HTTPS origin. Confirm that each target client supports a pre-registered public OAuth client, authorization code with S256 PKCE, a resource parameter, and the scopes below. Obtain the exact HTTPS callback from each client configuration. Register each once on the selected database.
+
+```sh
+npm run agency:register -- ChatGPT "$CHATGPT_CALLBACK"
+npm run agency:register -- Claude "$CLAUDE_CALLBACK"
+```
+
+| Configuration | Value |
+| --- | --- |
+| Client IDs | `bookingartisti-chatgpt` and `bookingartisti-claude` |
+| Resource and Streamable HTTP endpoint | `<origin>/api/mcp` |
+| Issuer | `<origin>/api/auth` |
+| Resource metadata | `<origin>/.well-known/oauth-protected-resource/api/mcp` |
+| Authorization server metadata | `<origin>/.well-known/oauth-authorization-server/api/auth` |
+| Required scope | `agency:read` |
+| Optional scopes | `offline_access` for refresh and `agency:propose` for reviewed changes |
+
+Set `MCP_ENABLED=true` and leave `MCP_WRITES_ENABLED=false`. Test with a verified active admin. Access tokens last 15 minutes and refresh tokens last seven days. No public registration, shared admin keys or artist grants are enabled. Revoke a connection in **Dashboard → AI connections** and verify that the old bearer receives HTTP 401. Keep unverified clients disabled until an end-to-end staging run succeeds.
+
+### Stage 4. Reviewed changes
+
+Grant `agency:propose` and enable `MCP_WRITES_ENABLED` for the pilot. Each proposal includes a UUID `idempotency_key`, a short non-personal reason and a typed `change`. Check the before and after values, affected artist, local hours, amounts in minor currency units and notification consequences. A proposal expires after 15 minutes. The initiating admin must explicitly approve it at `/dashboard/agency` and enter any contact details there. A share URL is visible only to the reviewer. Treat it as private.
+
+The dashboard click executes the domain transaction. `commit_booking` retrieves its receipt with the proposal ID and original key. Repeat the identical tool arguments for other receipts. A changed request requires a new key. Booking confirmations still require a signed contract and manual recording of an agreed deposit. Confirmed-event cancellation stays blocked through MCP. For an incident disable writes, revoke affected connections, inspect audit IDs and pending outbox IDs, then decide whether to disable the endpoint. Do not copy prompts, bearer values, callbacks or client details into incident logs.
