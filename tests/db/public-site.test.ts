@@ -226,7 +226,7 @@ test("schedule ownership, revisions, adjacent day cutoffs and commitment protect
 
 test("search folds accents, escapes wildcards and agrees with destination-aware calendar",async()=>{
  const date=localDateAt(Date.now()).add({days:10}).toString();
- const result=await searchArtists(db,{date,city:"Cluj",locale:"en",q:"Orbíta jazz"});
+ const result=await searchArtists(db,{date,city:"Cluj",locale:"en",q:"Orbíta",genre:"jazz"});
  expect(result.total).toBe(1);
  const [artist]=result.items;
  expect(artist.travel).toBe("local");
@@ -234,6 +234,13 @@ test("search folds accents, escapes wildcards and agrees with destination-aware 
  const day=(await loadPublicMonth(db,artist.slug,date.slice(0,7),Date.now(),"Cluj"))?.days.find(day=>day.date===date);
  expect(artist.availability).toMatchObject({date,status:day?.status,free:day?.free,cities:day?.cities});
  expect((await searchArtists(db,{q:"%"})).total).toBe(0);
+ expect((await searchArtists(db,{q:"Orbíta jazz"})).total).toBe(0);
+ expect((await searchArtists(db,{q:"jazz"})).total).toBe(0);
+ const county=await searchArtists(db,{country:"RO",county:"Cluj"});
+ expect(county.items[0]).toMatchObject({slug:"demo-orbita",travel:"local"});
+ expect(county.items[1]).toMatchObject({slug:"demo-ecou",travel:"travel"});
+ const abroad=await searchArtists(db,{country:"DE",county:"Berlin"});
+ expect(abroad.hasLocal).toBe(false);
  expect((await searchArtists(db,{genre:"type-live_band"})).total).toBe(1);
 });
 

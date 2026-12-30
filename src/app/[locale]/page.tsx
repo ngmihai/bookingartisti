@@ -46,7 +46,7 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
     listGenresAndEventTypes(getDb(), locale),
     longestInquiryHours(getDb()),
   ]);
-  const Finder = askEnabled() ? ArtistAsk : ArtistSearch;
+  const limits = dateLimits();
   const lead = items.find((a) => a.photoId);
   return (
     <div className="shell mx-auto flex min-h-svh flex-col">
@@ -87,7 +87,8 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
             <Record brand={t("brand")} />
           )}
         </section>
-        <Finder home genres={genres} limits={dateLimits()} />
+        <ArtistSearch home genres={genres} limits={limits} />
+        {askEnabled() && <ArtistAsk limits={limits} />}
         {items.length > 0 && (
           <section className="mt-14 sm:mt-20">
             <div className="flex flex-wrap items-center justify-between gap-2">

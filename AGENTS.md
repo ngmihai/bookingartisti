@@ -9,7 +9,7 @@ A booking site for an artist booking agency in Romania. A client picks an artist
 ## Stack and conventions
 
 - **Framework:** Next.js App Router, TypeScript with `"strict": true`. No `any` without a written reason.
-- **Styling and theme:** Tailwind CSS with next-themes (class strategy) and CSS variables as design tokens. Light and dark mode, default follows the system setting (`prefers-color-scheme`). Manual toggle: light / dark / system, remembered in a cookie or localStorage, and in `users.theme_preference` for logged-in users. No flash of the wrong theme on load. Emails and contract PDFs always stay light.
+- **Styling and theme:** Tailwind CSS with next-themes (class strategy) and CSS variables as design tokens. Light and dark mode, default follows the system setting (`prefers-color-scheme`). Show only Light and Dark, preselect the resolved OS theme until a manual choice is made. The choice is remembered in a cookie or localStorage, and in `users.theme_preference` for logged-in users. No flash of the wrong theme on load. Emails and contract PDFs always stay light.
 - **i18n:** next-intl with `ro` as the default locale and `en` as the second. Message files `messages/ro.json` and `messages/en.json` in the repo. Never hard-code UI strings. ICU plurals, no string concatenation. Keep the key sets of both files identical (CI check).
 - **Database:** Postgres (Neon or Supabase, decision pending; develop against local Postgres in Docker or a dev branch). ORM: Drizzle, plus hand-written SQL migrations for range types and the exclusion constraint.
 - **Migrations:** every schema change is a committed migration. Never edit an applied migration; add a new one.
@@ -41,7 +41,7 @@ A booking site for an artist booking agency in Romania. A client picks an artist
 
 ## Discovery and operations
 
-- Use one URL-driven search, one availability projection and one server-side booking engine. No client accounts required for discovery or inquiries. Verify email for waitlist and private access.
+- Keep the conventional search visible first on the homepage alongside Ask when enabled. Search by artist name only in the first field. Select country (default Romania) and county before collecting the locality during booking. Use one URL-driven search, one availability projection and one server-side booking engine. No client accounts required for discovery or inquiries. Verify email for waitlist and private access.
 - Use warm RO/EN copy, one primary action, large targets, keyboard access and realistic deadlines. Validate gallery media and publication. Test phone through desktop layouts.
 - Keep provider calls feature-gated and bounded by shared abuse limits and a spend ceiling. Never log prompts or send client records, contacts, private URLs or contract values to models. Use explicit AI-safe projections.
 - MCP uses scoped OAuth, initially admin only. Every write needs an independent signed-in dashboard review, payload-bound approval, idempotency key and delegated audit. Enter client contacts only in the dashboard. No MCP confirmed cancellations until policy approval.

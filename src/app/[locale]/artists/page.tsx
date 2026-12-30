@@ -4,6 +4,7 @@ import { hasLocale, type Locale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ArtistSearch } from "@/components/artist-search";
 import { ArtistCard } from "@/components/artist-card";
+import { areaName } from "@/regions";
 import { searchSchema, cleanQuery, dateLimits } from "@/search-schema";
 import { getPathname, Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
@@ -52,7 +53,9 @@ export default async function ArtistsPage({ params, searchParams }: PageProps<"/
   const raw = await searchParams;
   const parsed = searchSchema.safeParse(cleanQuery({ ...raw, locale, limit: 12 }));
   const filters = parsed.success ? parsed.data : searchSchema.parse({ locale });
-  const { q, genre, city, date, page, limit } = filters;
+  const { q, genre, city, country, county, date, page, limit } = filters;
+  const area = { country, county };
+  const destination = city || (county || (country && country !== "RO") ? areaName(area, locale) : "");
   const [{ genres }, result, t, c] = await Promise.all([
     taxonomy(locale),
     searchArtists(getDb(), filters),
@@ -65,6 +68,8 @@ export default async function ArtistsPage({ params, searchParams }: PageProps<"/
       ...(q ? { q } : {}),
       ...(genre ? { genre } : {}),
       ...(city ? { city } : {}),
+      ...(country ? { country } : {}),
+      ...(county ? { county } : {}),
       ...(date ? { date } : {}),
       page,
     },
@@ -75,29 +80,24 @@ export default async function ArtistsPage({ params, searchParams }: PageProps<"/
         {c("title")}
         <span className="text-accent">.</span>
       </h1>
-      <ArtistSearch genres={genres} filters={filters} limits={dateLimits()} />
-      <div className="my-7 flex flex-wrap items-center justify-between gap-4">
-        <h2 aria-live="polite" className="text-lg font-bold">
-          {t("count", { count: result.total })}
-        </h2>
-        {Object.keys(raw).length > 0 && (
-          <Link className="text-link inline-flex min-h-11 items-center" href="/artists">
-            {t("reset")}
-          </Link>
-        )}
-      </div>
+      <ArtistSearch
+        genres={genres}
+        filters={filters}
+        limits={dateLimits()}
+        results={{ count: result.total, filtered: Object.keys(raw).length > 0 }}
+      />
       {!parsed.success ? (
         <p role="alert">{t("invalid")}</p>
       ) : !result.items.length ? (
         <p>{c("empty")}</p>
       ) : !result.hasOpen ? (
         <p className="mb-6">{t("closed")}</p>
-      ) : city && !result.hasLocal ? (
-        <p className="mb-6">{t("other", { city })}</p>
+      ) : destination && !result.hasLocal ? (
+        <p className="mb-6">{t("other", { city: destination })}</p>
       ) : null}
       <div className="roster">
         {result.items.map((artist) => (
-          <ArtistCard key={artist.slug} artist={artist} city={city} />
+          <ArtistCard key={artist.slug} artist={artist} city={city} area={area} />
         ))}
       </div>
       <div className="mt-10 flex justify-between">

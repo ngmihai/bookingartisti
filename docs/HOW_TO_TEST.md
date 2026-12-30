@@ -345,7 +345,7 @@ The agency test authorizes a separate client using S256, checks discovery, submi
 
 ### Manual acceptance
 
-1. From the homepage, try **Nuntă** and switch to **Caută după nume sau dată**. Use **Cluj** and an upcoming Saturday. Check the same results in English and reload the URL. Change to a weekday, clear filters and check that all fields reset.
+1. On the homepage check that catalogue search appears first. When Ask is enabled, try **Nuntă** below it. In the catalogue search keep **România**, select **Cluj** as the county and choose an upcoming Saturday. Check the same results in English and reload the URL. Change to a weekday, clear filters and check that all fields reset.
 2. Open a card from the partially booked Saturday. Check the selected day, visible gig city, travel restrictions and prefilled destination. Select **Seară** only if 18–23 fits. Check a shortened day, two non-contiguous free periods, an overnight date and both DST transitions.
 3. Try a published gallery using keyboard navigation. Escape must close the viewer. Unpublish the artist and check the profile and photo endpoints in a new anonymous session. Allow for the five-minute public image cache.
 4. Force a provider timeout and a burst challenge in staging. Confirm that search remains usable and no inquiry, notification or hold is created by Ask.

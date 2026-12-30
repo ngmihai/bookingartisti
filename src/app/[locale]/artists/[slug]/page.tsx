@@ -1,5 +1,5 @@
 import {Gallery} from "@/components/gallery";
-import {searchDate,destination,filterKey} from "@/search-schema";
+import {areaSchema,searchDate,destination,filterKey} from "@/search-schema";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { Temporal } from "@js-temporal/polyfill";
@@ -44,6 +44,7 @@ export default async function ArtistPage({ params, searchParams }: PageProps<"/[
   const query=await searchParams;
   const initialDate=searchDate.safeParse(query.date).data;
   const initialCity=destination.safeParse(query.city).data;
+  const area = initialCity ? undefined : areaSchema.safeParse(query).data;
   const eventType=filterKey.safeParse(query.eventType).data;
   const requested = initialDate?.slice(0,7)??query.month;
   let month = current;
@@ -114,7 +115,7 @@ export default async function ArtistPage({ params, searchParams }: PageProps<"/[
       )}
       <div id="availability" className="mt-6 border-t border-rule pt-6 sm:mt-10 sm:pt-8">
         <AvailabilityCalendar
-          slug={slug} initialDate={initialDate} initialCity={initialCity} initialEvent={eventType} inquiryHours={calendar.inquiryHours}
+          slug={slug} area={area} initialDate={initialDate} initialCity={initialCity} initialEvent={eventType} inquiryHours={calendar.inquiryHours}
           artistName={artist.displayName}
           month={calendar.month}
           today={calendar.today}

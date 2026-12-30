@@ -1,4 +1,5 @@
 "use client";
+import { areaName, type Area } from "@/regions";
 
 import { Temporal } from "@js-temporal/polyfill";
 import { useLocale, useTranslations } from "next-intl";
@@ -50,9 +51,9 @@ function Chevron({ direction }: { direction: "left" | "right" }) {
 
 export function AvailabilityCalendar({
   slug, artistName, month, today, leadingDays = [], days, trailingDays = [], stepMinutes, minMinutes, previousMonth, nextMonth,
-  initialDate, initialCity, initialEvent, inquiryHours, eventTypes, waitlistEnabled = true, turnstileSiteKey,
+  initialDate, initialCity, initialEvent, area, inquiryHours, eventTypes, waitlistEnabled = true, turnstileSiteKey,
 }: {
-  initialDate?:string;initialCity?:string;initialEvent?:string;inquiryHours:number;
+  area?: Area; initialDate?:string;initialCity?:string;initialEvent?:string;inquiryHours:number;
   slug: string;
   artistName: string;
   month: string;
@@ -69,9 +70,13 @@ export function AvailabilityCalendar({
   turnstileSiteKey?: string;
 }) {
   const t = useTranslations("Catalogue");
-  const tb = useTranslations("Booking");
-  const tw = useTranslations("Waitlist");
   const locale = useLocale() as "ro" | "en";
+  const tb = useTranslations("Booking");
+  const search = useTranslations("Search");
+  const cityLabel = area?.county || area?.country
+    ? search("location", { area: areaName(area, locale) })
+    : tb("city");
+  const tw = useTranslations("Waitlist");
   const router = useRouter();
   const [stepIndex, setStepIndex] = useState<1 | 2 | 3>(1);
   const [active, setActive] = useState<string | null>(initialDate??null);
@@ -297,7 +302,7 @@ export function AvailabilityCalendar({
     });
   }
 
-  const monthLink = (target: string) => ({ pathname: "/artists/[slug]", params: { slug }, query: { month: target,...(initialCity?{city:initialCity}:{}),...(initialEvent?{eventType:initialEvent}:{}) } }) as const;
+  const monthLink = (target: string) => ({ pathname: "/artists/[slug]", params: { slug }, query: { month: target,...area,...(initialCity?{city:initialCity}:{}),...(initialEvent?{eventType:initialEvent}:{}) } }) as const;
   const openWaitlistWindows = open?.openWindows ?? [];
   const showWaitlistPanel = Boolean(
     open
@@ -818,7 +823,7 @@ export function AvailabilityCalendar({
                                 {openWaitlistWindows.map((w,i)=><option value={i} key={w.start}>{range(w.start,w.end,open.date)}</option>)}
                                </select>
                               </label>}
-                              <label className="field">{tb("city")}<input name="locationCity" minLength={2} maxLength={120} defaultValue={formValues.locationCity}/></label>
+                              <label className="field">{cityLabel}<input name="locationCity" minLength={2} maxLength={120} defaultValue={formValues.locationCity}/></label>
                               <p className="mt-1 text-xs text-muted">{tw("joinHint")}</p>
                             </div>
                             <div className="grid grid-cols-2 gap-3">
@@ -998,7 +1003,7 @@ export function AvailabilityCalendar({
                     ))}
                   </select>
                 </label>
-                <label className="field">{tb("city")}
+                <label className="field">{cityLabel}
                   <input
                     name="locationCity"
                     required

@@ -6,7 +6,6 @@ import { useTheme } from "next-themes";
 import { changeTheme } from "@/app/account-actions";
 
 const icons = {
-  system: <path d="M3 4h18v13H3zM8 21h8m-4-4v4" />,
   light: (
     <>
       <circle cx="12" cy="12" r="4" />
@@ -20,7 +19,7 @@ const subscribe = () => () => {};
 
 export function ThemeSwitcher({ signedIn = false }: { signedIn?: boolean }) {
   const t = useTranslations("Theme");
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const [saving, startTransition] = useTransition();
   const [failed, setFailed] = useState(false);
   // The document is already themed by next-themes. Defer only the pressed
@@ -37,13 +36,13 @@ export function ThemeSwitcher({ signedIn = false }: { signedIn?: boolean }) {
       aria-label={t("label")}
       className="relative flex shrink-0 rounded-full bg-control p-0.5"
     >
-      {(["light", "dark", "system"] as const).map((key) => (
+      {(["light", "dark"] as const).map((key) => (
         <button
           key={key}
           type="button"
           title={t(key)}
           aria-label={t(key)}
-          aria-pressed={mounted && theme === key}
+          aria-pressed={mounted && resolvedTheme === key}
           disabled={saving}
           onClick={() => {
             if (!signedIn) return setTheme(key);

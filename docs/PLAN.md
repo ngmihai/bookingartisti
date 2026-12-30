@@ -1,6 +1,6 @@
 # BookingArtisti.com — Rebuild Plan
 
-Living document v1.3, 26 Dec 2026 (Europe/Bucharest). Source: plan page v0.4.
+Living document v1.4, 30 Dec 2026 (Europe/Bucharest). Source: plan page v0.4.
 
 A from-scratch Next.js rebuild centred on one booking engine: date and hour-interval availability with per-artist day cutoffs, a WhatsApp inquiry that holds the chosen intervals until the artist confirms, a 3-day avans hold, a waiting list, a lawyer-reviewed contract with configurable fields, artist profiles, light and dark mode, and EN/RO. Payments are designed to plug in later as their own phase.
 
@@ -30,7 +30,7 @@ Items marked **Proposal** are suggestions that are not yet decided. Open items a
 
 ## 1. Goal and principles
 
-**Approved v1.3 scope.** Curated performers only. Visitors can describe their event or use one four-control search in RO or EN. No registration. One primary action, accessible hours, one real booking flow. Ask leads when configured and falls back to conventional search. No marketplace extras.
+**Approved v1.4 scope.** Curated performers only. Visitors can describe their event or use the catalogue search in RO or EN. No registration. One primary action, accessible hours, one real booking flow. The homepage always shows conventional search first. When enabled, Ask is visible directly below it without a mode switch. No marketplace extras.
 
 The problem to solve: a client can lock a date and hour interval with an artist, pay the avans and sign a contract, with no manager in the loop and no double bookings. Web, admin, ChatGPT and WhatsApp are only channels into that one flow. Since v0.2 the first step is an inquiry that the artist confirms, usually after talking on WhatsApp.
 
@@ -311,7 +311,7 @@ Promotion steps:
 
 ## 8. Public date status
 
-Search by name or text, category or genre, event destination and date. Batch schedule and range reads with one snapshot. Prefer local performers and label other cities without implying distance or willingness to travel. Respect hidden cities. No availability cache for discovery.
+Search by artist name only in the first field, with separate type or genre, event country (Romania by default), county or region, and date controls. Prefer known local bases in the selected county. Carry this context into booking and collect the exact locality there. Never infer a city for travel calculations from a county. Batch schedule and range reads with one snapshot. Prefer local performers and label other cities without implying distance or willingness to travel. Respect hidden cities. No availability cache for discovery.
 
 Each calendar date shows one of four statuses. They are derived per event day (using the day cutoff) from the artist's availability intervals for that day, minus confirmed bookings and minus inquiries and holds. Each booking's own before and after buffers are already included in `blocked_range`. Extra travel time for a different city is applied when reading availability for a candidate city. The day availability comes from the per-date intervals if the artist set them, otherwise from the weekly rules.
 
@@ -463,7 +463,7 @@ Phase 2 plan, once the open money questions are answered:
 ## 13. Light and dark mode
 
 - The app supports light and dark mode. By default it follows the user's system setting (`prefers-color-scheme`).
-- A compact manual toggle offers light / dark directly with a system reset (highlighting the active resolved mode). The choice is remembered per user: in a cookie or localStorage for visitors, and in `users.theme_preference` (default `system`) for logged-in users.
+- A compact manual toggle shows only light and dark. Highlight the resolved OS mode until the visitor makes a choice. The choice is remembered per user: in a cookie or localStorage for visitors, and in `users.theme_preference` (default `system`) for logged-in users.
 - No flash of the wrong theme on load: use next-themes with Tailwind's class strategy and CSS variables as design tokens. next-themes sets the class before paint.
 - Emails and contract PDFs always stay light.
 
@@ -583,6 +583,7 @@ Status as of 26 Dec 2026 (Europe/Bucharest).
 
 ## 19. Changelog
 
+- **v1.4 · 30 Dec 2026** — Show conventional search and Ask together, separate artist name from style, choose country and county before locality, and restore the two-button theme control.
 - **v1.3 · 26 Dec 2026** — Approved R0–R10. Ask-first homepage, destination-based search, immediate client inquiries, OAuth admin access, signed-in review of every MCP change and private contact entry. No confirmed-event MCP cancellations. Provider spending, legal templates, photography rights, retention and payment policy remain business decisions.
 
 - **v1.2 · 14 Dec 2026** — International phone support & waitlist anti-abuse hardening (`0009_waitlist_hardening.sql`): added shared country-selector `<PhoneInput />` defaulting to Romania (`+40`) with E.164 normalization (`src/phone.ts`); added `canonical_email` (`+tag`/Gmail-dot folded for matching) and `normalized_phone` columns with active partial indexes on `bookings` and `waitlist_entries`; prevented active booking holders from waitlisting their own overlapping intervals (`already_booked` for email matches with link to `/my-bookings`, neutral `duplicate_contact` for phone-only matches to preserve anti-enumeration); blocked same-phone duplicate waitlist signups and self-squat promotions in `promoteWaitlist()`; tightened verification TTL from 48 h to 2 h (`WAITLIST_VERIFY_TTL_HOURS`) with a DB-backed cap of 20 pending unverified entries per artist/day (`MAX_UNVERIFIED_WAITLIST_PER_DAY`) and automatic cleanup in `runWaitlistSweep()`; tightened IP rate limits (`5 / 10 min` waitlist, `10 / 10 min` inquiry), added a hidden honeypot field (`website`), explicit `<TurnstileWidget />` rendering, and fail-closed production Turnstile verification. *(Post-MVP scale note: add distributed Cloudflare WAF rules or Upstash Redis rate limiting when moving beyond single-region serverless instances.)*

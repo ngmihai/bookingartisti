@@ -1,4 +1,5 @@
-import { useTranslations } from "next-intl";
+import { areaName, type Area } from "@/regions";
+import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import type { ArtistCardData } from "@/server/artist-search";
 import { ArtistAvatar } from "./artist-photo";
@@ -6,25 +7,30 @@ import { ArtistAvatar } from "./artist-photo";
 export function ArtistCard({
   artist: a,
   city,
+  area,
   eventType,
 }: {
   artist: ArtistCardData;
   city?: string;
+  area?: Area;
   eventType?: string;
 }) {
   const t = useTranslations("Search"),
     c = useTranslations("Catalogue"),
     types = useTranslations("Types");
+  const locale = useLocale();
   const day = a.availability;
   return (
     <Link
       className="performer group"
+      data-palette={a.displayName.charCodeAt(0) % 3}
       href={{
         pathname: "/artists/[slug]",
         params: { slug: a.slug },
         query: {
           ...(day ? { date: day.date } : {}),
           ...(city ? { city } : {}),
+          ...area,
           ...(eventType ? { eventType } : {}),
         },
       }}
@@ -54,7 +60,9 @@ export function ArtistCard({
       </p>
       {a.tagline && <p className="mt-2 line-clamp-2">{a.tagline}</p>}
       {a.eventMatch && <p className="mt-2 font-medium">{t("eventMatch")}</p>}
-      {city && a.travel && <p className="mt-2 font-medium">{t(a.travel, { city })}</p>}
+      {a.travel && (
+        <p className="mt-2 font-medium">{t(a.travel, { city: city ?? areaName(area ?? {}, locale) })}</p>
+      )}
       {!!day?.cities.length && <p>{t("gig", { city: day.cities.join(", ") })}</p>}
       <span className="mt-3 inline-flex min-h-11 items-center gap-2 font-bold group-hover:underline">
         {t("open")}{" "}

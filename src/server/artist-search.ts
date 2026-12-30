@@ -1,6 +1,7 @@
 import { and, eq, exists, ilike, isNotNull, sql } from "drizzle-orm";
 import type { Locale } from "next-intl";
 import { fold, searchSchema, type Filters } from "../search-schema";
+import { artistCounty } from "./artist-regions";
 import { normalizeCity } from "./booking/cities";
 import { batchAvailability } from "./booking/load-availability";
 import { listPublicArtists } from "./catalogue";
@@ -49,7 +50,7 @@ export async function searchArtists(
   input: Partial<Filters>,
   options: { featured?: boolean; eventType?: string } = {},
 ) {
-  const { q = "", city, date, genre, locale, page, limit } = searchSchema.parse(input);
+  const { q = "", city, country, county, date, genre, locale, page, limit } = searchSchema.parse(input);
   const query = fold(q);
   const tokens = query.split(/\s+/).filter(Boolean);
   return db.transaction(
@@ -82,7 +83,7 @@ export async function searchArtists(
                       .where(and(eq(artistGenres.artistId, artists.id), eq(genres.key, genre))),
                   )
                 : undefined,
-            ...tokens.map((token) => ilike(doc.normalizedText, `%${token.replace(/[\\%_]/g, "\\$&")}%`)),
+            ...tokens.map((token) => ilike(doc.normalizedName, `%${token.replace(/[\\%_]/g, "\\$&")}%`)),
           ),
         );
       const days = date
@@ -97,7 +98,9 @@ export async function searchArtists(
       const ranked = candidates
         .map((c) => {
           const availability = days?.get(c.id);
-          const local = !!city && normalizeCity(city) === normalizeCity(c.base);
+          const local = city
+            ? normalizeCity(city) === normalizeCity(c.base)
+            : !!county && (country ?? "RO") === "RO" && artistCounty(c.base) === county;
           const group = availability
             ? { available: 0, partial: 0, pending: 1, unavailable: 2 }[availability.status]
             : 0;
@@ -136,7 +139,12 @@ export async function searchArtists(
             tagline,
             genres,
             availability,
-            travel: city ? (local ? ("local" as const) : ("travel" as const)) : undefined,
+            travel:
+              city || county || (country && country !== "RO")
+                ? local
+                  ? ("local" as const)
+                  : ("travel" as const)
+                : undefined,
             eventMatch: event,
           },
         ];

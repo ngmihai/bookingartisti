@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { searchSchema, filterKey, searchDate, destination } from "./search-schema";
+import { searchFields, filterKey, searchDate, destination } from "./search-schema";
 
-export const intentSchema = searchSchema
+export const intentSchema = searchFields
   .pick({ q: true, city: true, date: true, genre: true })
   .extend({ eventType: filterKey.optional() })
   .strict();

@@ -2,15 +2,15 @@
 import { useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { ask } from "@/server/ask/service";
-import { ArtistSearch, type SearchProps } from "./artist-search";
+import type { SearchProps } from "./artist-search";
 import { ArtistCard } from "./artist-card";
 import { TurnstileWidget } from "./turnstile-widget";
 
-export function ArtistAsk(props: SearchProps) {
+export function ArtistAsk({ limits }: Pick<SearchProps, "limits">) {
   const t = useTranslations("Ask"),
     s = useTranslations("Search"),
     locale = useLocale();
-  const [mode, setMode] = useState<"search" | "ask" | "failed">("ask");
+  const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const [challenge, setChallenge] = useState(0);
@@ -21,6 +21,7 @@ export function ArtistAsk(props: SearchProps) {
   async function run(change: { date?: string; city?: string } = {}) {
     if (pending || !form.current) return;
     retry.current = change;
+    setFailed(false);
     setPending(true);
     try {
       const turnstileToken = new FormData(form.current).get("cf-turnstile-response") ?? undefined;
@@ -41,25 +42,11 @@ export function ArtistAsk(props: SearchProps) {
       setMessage("");
       retry.current = {};
     } catch {
-      setMode("failed");
+      setFailed(true);
     } finally {
       setPending(false);
     }
   }
-  if (mode !== "ask")
-    return (
-      <>
-        {mode === "failed" && (
-          <p role="alert" className="mb-4">
-            {t("failed")}
-          </p>
-        )}
-        <ArtistSearch {...props} filters={answer?.filters} />
-        <button type="button" className="text-link mt-3 min-h-11" onClick={() => setMode("ask")}>
-          {t("back")}
-        </button>
-      </>
-    );
   const date = answer?.filters.date;
   return (
     <>
@@ -69,60 +56,59 @@ export function ArtistAsk(props: SearchProps) {
           e.preventDefault();
           void run(retry.current);
         }}
-        className="rounded-2xl border border-rule bg-surface p-5 sm:p-7"
+        className="ask-form mt-5"
       >
-        <label className="block text-xl font-bold">
+        <label className="ask-prompt">
           {t("label")}
           <textarea
             ref={input}
-            rows={2}
+            rows={1}
             maxLength={600}
             required={!challenge}
             value={message}
             placeholder={t("placeholder")}
-            onChange={(e) => setMessage(e.target.value)}
+            onChange={(e) => {
+              retry.current = {};
+              setMessage(e.target.value);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 form.current?.requestSubmit();
               }
             }}
-            className="mt-4 block w-full resize-y rounded-xl border border-outline bg-paper p-3 text-base font-normal"
+            className="block w-full resize-y text-base font-normal"
           />
         </label>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2">
-            {(["wedding", "party", "baptism", "corporate"] as const).map((k) => (
-              <button
-                type="button"
-                className="genre min-h-11 cursor-pointer"
-                key={k}
-                disabled={pending}
-                onClick={() => {
-                  setMessage(t(`${k}Prompt`));
-                  setAnswer(undefined);
-                  input.current?.focus();
-                }}
-              >
-                {t(k)}
-              </button>
-            ))}
-          </div>
-          <button className="primary" type="submit" disabled={pending}>
-            {pending ? s("busy") : t("go")} →
-          </button>
+        <button className="secondary" type="submit" disabled={pending}>
+          {pending ? s("busy") : t("go")} <span aria-hidden>→</span>
+        </button>
+        <div className="ask-examples flex flex-wrap gap-2">
+          {(["wedding", "party", "baptism", "corporate"] as const).map((k) => (
+            <button
+              type="button"
+              className="genre min-h-11 cursor-pointer"
+              key={k}
+              disabled={pending}
+              onClick={() => {
+                setMessage(t(`${k}Prompt`));
+                setAnswer(undefined);
+                input.current?.focus();
+              }}
+            >
+              {t(k)}
+            </button>
+          ))}
         </div>
+        {failed && <p role="alert">{t("failed")}</p>}
         {challenge > 0 && (
           <>
             <p role="alert">{t("challenge")}</p>
             <TurnstileWidget siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!} resetKey={challenge} />
           </>
         )}
-        <p className="mt-3 text-sm text-muted">{t("privacy")}</p>
+        <p className="text-sm text-muted">{t("privacy")}</p>
       </form>
-      <button type="button" className="text-link mt-2 min-h-11" onClick={() => setMode("search")}>
-        {t("search")}
-      </button>
       {answer && (
         <section className="mt-6">
           <h2 aria-live="polite" className="text-xl font-medium">
@@ -140,7 +126,7 @@ export function ArtistAsk(props: SearchProps) {
               <input
                 type="date"
                 disabled={pending}
-                {...props.limits}
+                {...limits}
                 value={date ?? ""}
                 onChange={(e) => {
                   if (e.target.value && e.target.validity.valid) void run({ date: e.target.value });
