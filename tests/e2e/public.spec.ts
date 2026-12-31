@@ -84,6 +84,7 @@ test("visitors can browse published artists, partial gig cities, pending days an
     await expect(page.getByRole("link", { name: /Orbita Demo/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Ecou Demo/ })).toBeVisible();
     await expect(page.getByText("Client Demo")).toHaveCount(0);
+    await page.getByAltText(altText).scrollIntoViewIfNeeded();
     await expect(page.getByAltText(altText)).toHaveJSProperty("complete", true);
     expect(await page.getByAltText(altText).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 

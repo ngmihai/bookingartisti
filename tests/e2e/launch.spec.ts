@@ -23,6 +23,7 @@ test("M7 launch checks: health, robots.txt, legacy 301/308 redirects, security h
   expect(robotsTxt).toContain("Disallow: /contract");
   expect(robotsTxt).toContain("Disallow: /rezervare");
   expect(robotsTxt).toContain("Disallow: /api/");
+  expect(robotsTxt).toContain("Allow: /api/v1/og?");
   expect(robotsTxt).toContain("/sitemap.xml");
 
   // 3. Legacy WordPress permanent redirects.

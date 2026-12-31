@@ -38,6 +38,7 @@ export function musicWords(message: string, genres: string[]) {
         ...genres,
         "cluj bucharest dj live formatie trupa cover band solo solist solista vocalist instrumentalist ensemble ansamblu",
         "nunta wedding private party petrecere privata botez baptism christening corporate concert festival muzica populara dance dans rock pop",
+        "manele manea lautareasca lautari etno balcanic balkan hip hop trap rnb soul latino reggaeton house afro blues funk acoustic acustic lounge retro nostalgia",
         "vreau caut pentru in la pe cu fara sau nu and for want looking a an on at no without or",
         "maine azi today tomorrow sambata duminica saturday sunday next weekend",
         "ianuarie februarie martie aprilie mai iunie iulie august septembrie octombrie noiembrie decembrie january february march april may june july september october november december",

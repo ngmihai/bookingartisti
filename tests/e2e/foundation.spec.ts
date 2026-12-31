@@ -17,6 +17,27 @@ test("Romanian is the default even for an English browser; locale links work bot
   await expect(root).toHaveAttribute("lang", "ro");
 });
 
+test("booking steps align across screen sizes without promising a reply time", async ({ page }) => {
+  for (const [path, name] of [["/", "Cum rezervi"], ["/en", "How to book"]] as const) {
+    await page.goto(path);
+    const steps = page.getByRole("region", { name });
+    await expect(steps.getByRole("listitem")).toHaveCount(3);
+    const headings = steps.getByRole("heading", { level: 3 });
+    await expect(headings).toHaveCount(3);
+    await expect(steps).not.toContainText(/\d+\s*(?:h|(?:de )?ore)/i);
+    for (const width of [320, 440, 1280]) {
+      await page.setViewportSize({ width, height: 720 });
+      const positions = await headings.evaluateAll((elements) =>
+        elements.map((el) => {
+          const { x, y } = el.getBoundingClientRect();
+          return { x, y };
+        }),
+      );
+      expect(new Set(positions.map((pt) => width < 768 ? pt.x : pt.y)).size).toBe(1);
+    }
+  }
+});
+
 test("OS theme default tracks system preference and Light/Dark toggles persist across reload and language", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/en");
@@ -98,3 +119,51 @@ for (const preference of ["system", "light", "dark", "storage denied"] as const)
     await expect(page.locator("html")).toHaveAttribute("data-first-theme", expected);
   });
 }
+
+test("the three header links share one row and only the active section is underlined", async ({ page }) => {
+  const nav = page.getByRole("navigation", { name: "BookingArtisti" });
+  const links = nav.getByRole("link");
+  for (const [url, current] of [["/", -1], ["/artisti/demo-orbita", 0], ["/en/my-bookings", 1], ["/login", 2]] as const) {
+    await page.goto(url);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(links).toHaveCount(3);
+    for (const width of [320, 375, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 768 });
+      const styles = await links.evaluateAll(items => items.map(item => {
+        const { top, right, height } = item.getBoundingClientRect();
+        const css = getComputedStyle(item);
+        return { top, right, height, color: css.color, line: css.textDecorationLine,
+          accent: css.textDecorationColor, border: css.borderTopWidth, background: css.backgroundColor };
+      }));
+      expect(styles.every(s => s.top === styles[0].top && s.height >= 44 && s.right <= width)).toBe(true);
+      expect(styles.every(s => s.border === "0px" && s.background === "rgba(0, 0, 0, 0)")).toBe(true);
+      expect(styles.map(s => s.line)).toEqual(styles.map((_, i) => i === current ? "underline" : "none"));
+      if (current === -1) expect(new Set(styles.map(s => s.color)).size).toBe(1);
+      else {
+        await expect(links.nth(current)).toHaveAttribute("aria-current", "page");
+        expect(styles[current].accent).toMatch(/^rgb\((250, 80, 35|255, 99, 58)\)$/);
+      }
+    }
+  }
+});
+
+test("public headings share the catalogue spacing and fit narrow phones", async ({ page }) => {
+  for (const path of ["/artisti", "/rezervarile-mele", "/login", "/verify", "/en/login"]) {
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready);
+    const access = page.locator(".access-form");
+    if (path.endsWith("/login")) await expect(page.locator("main .record, main .eyebrow")).toHaveCount(0);
+    for (const width of [320, 360, 375, 440, 640, 1280]) {
+      await page.setViewportSize({ width, height: 568 });
+      const heading = page.getByRole("heading", { level: 1 });
+      const header = await page.getByRole("banner").boundingBox();
+      const gap = (await heading.boundingBox())!.y - header!.y - header!.height;
+      expect(gap, `${path} at ${width}px`).toBeCloseTo(width < 640 ? 20 : 24, 0);
+      expect(await heading.evaluate(el =>
+        el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
+      )).toBe(true);
+      if (await access.count()) await expect(access.locator(".primary")).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  }
+});

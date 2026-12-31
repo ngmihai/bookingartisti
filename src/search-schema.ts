@@ -1,3 +1,4 @@
+import { decodeShortlist } from "./shortlist-url";
 import { regionsIn, type Area } from "./regions";
 import { z } from "zod";
 import { localDateAt } from "./server/booking/event-day";
@@ -17,6 +18,17 @@ export const destination = z
   .max(80)
   .regex(/^[\p{L}][\p{L}\p{M} .'-]*$/u);
 export const filterKey = z.string().regex(/^[a-z0-9_-]{1,60}$/);
+export const shortlistParam = z
+  .string()
+  .trim()
+  .max(1082)
+  .refine((value) => decodeShortlist(value) !== null);
+
+export function parseShortlistSlugs(value?: string) {
+  const slugs = value && decodeShortlist(value);
+  return slugs ? [...new Set(slugs.split(","))] : [];
+}
+
 function validArea({ country, county }: Area) {
   return !county || regionsIn(country ?? "RO").includes(county);
 }
@@ -36,6 +48,7 @@ export const searchFields = z.object({
   genre: filterKey.optional(),
   city: destination.optional(),
   date: searchDate.optional(),
+  shortlist: shortlistParam.optional(),
   page: z.coerce.number().int().min(1).max(10000).default(1),
   limit: z.coerce.number().int().min(1).max(24).default(12),
 });

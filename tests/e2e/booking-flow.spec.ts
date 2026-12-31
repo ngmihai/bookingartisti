@@ -62,6 +62,14 @@ test("end-to-end M5 booking flow: inquiry -> artist token confirm -> contract PD
     await page.getByRole("button", { name: /Verifică cererea/ }).click();
 
     await expect(page.getByRole("heading", { name: "Verifică detaliile cererii" })).toBeVisible();
+    const [{ hours }] = await sql<{ hours: number }[]>`
+      SELECT coalesce(s.inquiry_hours, g.inquiry_hours) AS hours FROM artists a
+      CROSS JOIN global_settings g LEFT JOIN artist_settings s ON s.artist_id = a.id
+      WHERE a.slug = 'demo-ecou'
+    `;
+    const review = page.getByText(/Îți păstrăm intervalele pentru cel mult/);
+    await expect(review).toBeVisible();
+    await expect(review).toContainText(hours === 1 ? "o oră" : `${hours} `);
     await expect(page.getByText("Artist: Ecou Demo", { exact: true })).toBeVisible();
     await expect(page.getByText("Andrei Popescu")).toBeVisible();
     await expect(page.getByText("Brașov")).toBeVisible();
@@ -74,13 +82,19 @@ test("end-to-end M5 booking flow: inquiry -> artist token confirm -> contract PD
     const reference = (await page.getByRole("heading", { level: 1 }).textContent())?.trim() ?? "";
     expect(reference).toMatch(/^BA-[A-Z2-9]{8}$/);
     await expect(page.getByText("Așteaptă confirmarea artistului")).toBeVisible();
+    await expect(page.getByText("Cererea expiră la", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: /Trimite pe WhatsApp/ })).toHaveAttribute("href", /https:\/\/wa\.me\/40700000012\?text=/);
     await expect(page.getByText(clientEmail)).toHaveCount(0);
     await expect(page.getByText("Sala Reduta")).toHaveCount(0);
     await expect(page.getByText("+40722333444")).toHaveCount(0);
 
-    const [bookingRow] = await sql<{ id: string }[]>`SELECT id FROM bookings WHERE reference = ${reference}`;
+    const [bookingRow] = await sql<{ id: string; seconds: number }[]>`
+      SELECT b.id, extract(epoch FROM h.expires_at - b.inquiry_sent_at)::int AS seconds
+      FROM bookings b JOIN holds h ON h.booking_id = b.id AND h.kind = 'inquiry'
+      WHERE b.reference = ${reference}
+    `;
     bookingId = bookingRow.id;
+    expect(bookingRow.seconds).toBe(hours * 3600);
 
     // 3. Artist receives emailed one-time action link and confirms on the review page (button press required).
     await expect.poll(() => inbox.some((m) => m.to === "demo-ecou@example.invalid" && m.text.includes(reference))).toBe(true);
@@ -126,8 +140,8 @@ test("end-to-end M5 booking flow: inquiry -> artist token confirm -> contract PD
     await expect.poll(() => inbox.some((m) => m.to === adminEmail && m.text.includes("/verify#"))).toBe(true);
     const loginMail = inbox.find((m) => m.to === adminEmail && m.text.includes("/verify#"))!;
     const loginUrl = loginMail.text.match(/http:\/\/localhost:3100\/[^\s]+/)?.[0];
+    await expect(artistPage.getByRole("status")).toContainText("inbox");
     await artistPage.goto(loginUrl!);
-    await artistPage.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(artistPage.getByRole("button", { name: "Sign out" })).toBeVisible();
 
     await artistPage.goto(`/en/dashboard/bookings/${bookingId}`);

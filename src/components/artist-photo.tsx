@@ -8,12 +8,14 @@ export function photoLoader({ src, width }: ImageLoaderProps) {
 }
 
 export function ArtistAvatar({
-  photoId, alt, displayName, size, className, monogramClassName,
+  photoId, alt, displayName, size, sizes, eager = false, className, monogramClassName,
 }: {
   photoId: string | null;
   alt: string | null;
   displayName: string;
   size: number;
+  sizes?: string;
+  eager?: boolean;
   className: string;
   monogramClassName: string;
 }) {
@@ -23,6 +25,9 @@ export function ArtistAvatar({
         src={`/api/v1/photos/${photoId}`}
         loader={photoLoader}
         alt={alt ?? ""}
+        loading={eager ? "eager" : "lazy"}
+        fetchPriority={eager ? "high" : undefined}
+        sizes={sizes}
         width={size}
         height={size}
         className={className}

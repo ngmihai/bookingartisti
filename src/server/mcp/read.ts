@@ -107,7 +107,7 @@ export async function readTool(name: keyof typeof reads, raw: unknown) {
         try {
           const url = new URL(link.url);
           if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return [];
-          if (!/(^|\.)(youtube\.com|youtu\.be|spotify\.com|instagram\.com)$/i.test(url.hostname)) return [];
+          if (!/(^|\.)(youtube\.com|youtu\.be|spotify\.com|instagram\.com|tiktok\.com|facebook\.com|threads\.net|threads\.com|x\.com|twitter\.com|music\.apple\.com|soundcloud\.com)$/i.test(url.hostname)) return [];
           return [link];
         } catch {
           return [];

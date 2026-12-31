@@ -34,14 +34,12 @@ test("invite, private draft, image, account theme and artist isolation", async (
   });
   await new Promise<void>((resolve) => mail.listen(38179, "127.0.0.1", resolve));
 
-  async function followEmail(recipient: string, target: Page) {
+  async function readLink(recipient: string) {
     await expect.poll(() => messages.has(recipient)).toBe(true);
     const url = messages.get(recipient)?.match(/http:\/\/localhost:3100\/[^\s]+/)?.[0];
     messages.delete(recipient);
     if (!url) throw new Error("Missing sign-in link");
-    await target.goto(url);
-    await target.getByRole("button", { name: "Continue", exact: true }).click();
-    await expect(target.getByRole("button", { name: "Sign out" })).toBeVisible();
+    return url;
   }
 
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "light" });
@@ -52,10 +50,10 @@ test("invite, private draft, image, account theme and artist isolation", async (
     `;
     await page.goto("/en/dashboard");
     await expect(page).toHaveURL(/\/en\/login$/);
-    const requestLink = async (to: string) => {
-      await page.getByLabel("Email address").fill(to);
-      await page.getByRole("button", { name: "Email me a link" }).click();
-      await expect(page.getByRole("status")).toContainText("inbox");
+    const requestLink = async (to: string, target: Page = page) => {
+      await target.getByLabel("Email address").fill(to);
+      await target.getByRole("button", { name: "Email me a link" }).click();
+      await expect(target.getByRole("status")).toContainText("inbox");
     };
     await requestLink(email);
     expect(messages.size).toBe(0);
@@ -64,7 +62,23 @@ test("invite, private draft, image, account theme and artist isolation", async (
 
     await page.reload();
     await requestLink(adminEmail);
-    await followEmail(adminEmail, page);
+    const adminLink = await readLink(adminEmail);
+    // A mail scanner or another browser must not spend the admin's link.
+    const manual = artist.getByRole("button", { name: "Sign in on this device", exact: true });
+    await artist.goto(adminLink);
+    await expect(manual).toBeVisible();
+    await artist.reload();
+    await expect(manual).toBeVisible();
+    await artist.setViewportSize({ width: 320, height: 568 });
+    await artist.getByRole("link", { name: "Română" }).click();
+    await expect(artist.getByRole("button", { name: "Intră în cont" })).toBeInViewport({ ratio: 1 });
+    expect(await artist.locator("html").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await artist.setViewportSize({ width: 390, height: 844 });
+    await page.goto(adminLink);
+    await expect(page.getByRole("heading", { name: "Artist roster" })).toBeVisible();
+    await artist.reload();
+    await expect(artist.getByRole("heading", { name: "Link invalid" })).toBeVisible();
+    await expect(artist.locator("main button")).toHaveCount(0);
     if(process.env.TEST_AGENCY==="true")await checkAgency(page,request);
     await page.getByLabel("Display name").fill("Studio Demo");
     await page.getByLabel("Email address").fill(email);
@@ -73,24 +87,51 @@ test("invite, private draft, image, account theme and artist isolation", async (
     await expect(page.getByRole("status")).toContainText("delivery failed");
     await page.getByRole("listitem").filter({ hasText: slug }).getByRole("button", { name: "Resend invitation" }).click();
     await expect(page.getByText("Invitation sent", { exact: true })).toBeVisible();
-    await followEmail(email, artist);
+    const inviteLink = await readLink(email);
+    await artist.goto(inviteLink);
+    await expect(manual).toBeVisible();
+    await manual.click();
+    await expect(artist.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await expect(artist.getByLabel("Display name")).toHaveValue("Studio Demo");
+    // A normal request in the same mobile browser signs the artist in automatically.
+    await artist.getByRole("button", { name: "Sign out" }).click();
+    await expect(artist).toHaveURL(/\/en\/login$/);
+    await sql`UPDATE users SET last_link_sent_at = NULL WHERE email = ${email}`;
+    await requestLink(email, artist);
+    const artistLink = await readLink(email);
+    const otherTab = await page.context().newPage();
+    await otherTab.goto(artistLink);
+    await expect(otherTab.getByRole("button", { name: "Switch account" })).toBeVisible();
+    await otherTab.close();
+    await artist.goto(artistLink);
     await expect(artist.getByLabel("Display name")).toHaveValue("Studio Demo");
     await expect(artist.getByText("Missing Romanian bio")).toBeVisible();
     await expect(artist.getByText("Missing photo")).toBeVisible();
+    const expiry = artist.getByLabel("New request expiry");
+    await expect(expiry).toHaveValue("");
+    await expiry.selectOption("48");
     expect(await artist.locator("html").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await artist.getByRole("button", { name: "Save profile" }).click();
     await expect(artist.getByText("Profile saved", { exact: true })).toBeVisible();
     const [draft] = await sql`SELECT is_public FROM artists WHERE slug = ${slug}`;
     expect(draft.is_public).toBe(false);
     await artist.reload();
+    await expect(expiry).toHaveValue("48");
+    await expiry.selectOption("");
     await artist.getByLabel("Base city").fill("Brașov");
     await artist.getByLabel("Romanian bio").fill("Muzică pentru serile de vară.");
     await artist.getByLabel("English bio").fill("Music for summer evenings.");
     await artist.getByLabel("Jazz", { exact: true }).check();
+    await artist.getByLabel("TikTok", { exact: true }).fill("https://tiktok.com/@studiodemo");
+    await artist.getByLabel("Threads", { exact: true }).fill("https://threads.net/@studiodemo");
+    await artist.getByLabel("X (Twitter)", { exact: true }).fill("https://x.com/studiodemo");
     await artist.getByLabel("Website", { exact: true }).fill("https://example.invalid/");
+    await artist.getByRole("button", { name: /\+ Add another platform/ }).click();
+    await artist.getByLabel("Platform name").fill("Bandcamp");
+    await artist.getByLabel("Web address (URL)").fill("https://studiodemo.bandcamp.com");
     const buffer = await sharp({ create: { width: 300, height: 220, channels: 3, background: "#ff5023" } })
       .jpeg().toBuffer();
-    await artist.locator("input[type=file]:not([required])").setInputFiles({ name: "demo.jpg", mimeType: "image/jpeg", buffer });
+    await artist.locator("input[type=file][name=photo]:not([required])").setInputFiles({ name: "demo.jpg", mimeType: "image/jpeg", buffer });
     await expect(artist.getByLabel("Photo description")).toHaveJSProperty("required", true);
     await artist.getByLabel("Photo description").fill("Studio artwork");
     await artist.getByRole("button", { name: "Save profile" }).click();
@@ -102,7 +143,7 @@ test("invite, private draft, image, account theme and artist isolation", async (
     const path = `/api/v1/photos/${original.id}`;
     expect((await request.get(path)).status()).toBe(404);
     expect((await page.request.get(path)).status()).toBe(200);
-    await artist.locator("input[type=file]:not([required])").setInputFiles({ name: "replacement.jpg", mimeType: "image/jpeg", buffer });
+    await artist.locator("input[type=file][name=photo]:not([required])").setInputFiles({ name: "replacement.jpg", mimeType: "image/jpeg", buffer });
     await artist.getByRole("button", { name: "Save profile" }).click();
     await expect(artist.getByText("Profile saved", { exact: true })).toBeVisible();
     expect((await artist.request.get(path)).status()).toBe(404);
@@ -110,9 +151,32 @@ test("invite, private draft, image, account theme and artist isolation", async (
     await artist.reload();
     await expect(artist.getByLabel("Base city")).toHaveValue("Brașov");
     await expect(artist.getByLabel("Jazz", { exact: true })).toBeChecked();
+    await expect(artist.getByLabel("TikTok", { exact: true })).toHaveValue("https://tiktok.com/@studiodemo");
+    await expect(artist.getByLabel("Threads", { exact: true })).toHaveValue("https://threads.net/@studiodemo");
+    await expect(artist.getByLabel("X (Twitter)", { exact: true })).toHaveValue("https://x.com/studiodemo");
     await expect(artist.getByLabel("Website", { exact: true })).toHaveValue("https://example.invalid/");
+    await expect(artist.getByLabel("Platform name")).toHaveValue("Bandcamp");
+    await expect(artist.getByLabel("Web address (URL)")).toHaveValue("https://studiodemo.bandcamp.com");
     await expect(artist.getByAltText("Studio artwork")).toHaveJSProperty("complete", true);
     expect(await artist.getByAltText("Studio artwork").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    const galleryEditor = artist.locator("summary").filter({ hasText: "Gallery" });
+    await galleryEditor.click();
+    await artist.locator('input[name=photo][required]').setInputFiles({ name: "gallery.jpg", mimeType: "image/jpeg", buffer });
+    await artist.getByLabel("Gallery caption").fill("Live photo");
+    await artist.getByRole("button", { name: "Add public photo" }).click();
+    const order = artist.getByRole("list", { name: "Gallery order" }).getByRole("listitem");
+    await expect(order.first()).toContainText("Live photo");
+    await artist.getByLabel("YouTube video link").fill("https://youtu.be/Demo1234_-0?si=discard");
+    await artist.getByLabel("Video title (optional)").fill("Stage demo");
+    await artist.getByRole("button", { name: "Add video" }).click();
+    await expect(order.last()).toContainText("Stage demo");
+    await artist.getByRole("button", { name: "Move up — Stage demo" }).click();
+    await expect(order.first()).toContainText("Stage demo");
+    await artist.reload();
+    await galleryEditor.click();
+    await expect(order.first()).toContainText("Stage demo");
+    expect(await artist.locator("html").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await galleryEditor.click();
     await artist.getByRole("button", { name: "Dark", exact: true }).click();
     await expect.poll(async () => {
       const [row] = await sql`SELECT theme_preference FROM users WHERE email = ${email}`;
@@ -143,10 +207,36 @@ test("invite, private draft, image, account theme and artist isolation", async (
     await page.reload();
     await expect(page.getByLabel("Base city")).toHaveValue("Sibiu");
     await expect(page.getByLabel("English bio")).toHaveValue("Music for summer evenings.");
+    await page.getByRole("button", { name: "Publish profile" }).click();
+    await expect(page.getByRole("button", { name: "Move to draft" })).toBeVisible();
+    await artist.goto(`/en/artists/${slug}`);
+    const portrait = artist.getByRole("button", { name: /Open video gallery for Studio Demo/ });
+    await expect(portrait).toHaveText("Video");
+    await portrait.click();
+    const viewer = artist.getByRole("dialog", { name: "Gallery" });
+    await expect(viewer.getByRole("link", { name: /Watch on YouTube/ })).toHaveAttribute(
+      "href", "https://www.youtube.com/watch?v=Demo1234_-0",
+    );
+    await expect(viewer.locator("iframe")).toHaveCount(0);
+    await artist.keyboard.press("ArrowRight");
+    await expect(viewer.getByAltText("Live photo")).toBeVisible();
+    await page.getByRole("button", { name: "Move to draft" }).click();
+    await expect(page.getByRole("button", { name: "Publish profile" })).toBeVisible();
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/en\/login$/);
     await page.goto("/en/dashboard");
     await expect(page).toHaveURL(/\/en\/login$/);
+
+    // Matching browser cookies cannot revive an expired login link.
+    await sql`UPDATE users SET last_link_sent_at = NULL WHERE email = ${adminEmail}`;
+    await requestLink(adminEmail);
+    const stale = await readLink(adminEmail);
+    await sql`UPDATE auth_verifications SET expires_at = now() - interval '1 minute'
+      WHERE identifier LIKE 'magic-link:%' AND value::jsonb->>'email' = ${adminEmail}`;
+    await page.goto(stale);
+    await expect(page.getByRole("heading", { name: "Invalid link" })).toBeVisible();
+    await page.getByRole("link", { name: "Request a new link" }).click();
+    await expect(page.getByLabel("Email address")).toBeVisible();
   } finally {
     mail.close();
     await mobile.close();

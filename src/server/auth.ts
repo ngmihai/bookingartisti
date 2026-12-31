@@ -21,6 +21,7 @@ import { cache } from "react";
 import { appOrigin } from "./config";
 import { getDb } from "./db";
 import { accounts, sessions, users, verifications } from "./db/schema";
+import { rememberLoginRequest } from "./login-link";
 import { deliverLink, linkMinutes } from "./email";
 
 // Auth routes allow only specific OAuth endpoints. No public auth catch-all,
@@ -61,8 +62,11 @@ function buildAuth() {
         disableSignUp: true,
         storeToken: "hashed",
         expiresIn: linkMinutes * 60,
-        sendMagicLink: ({ email, token, metadata }) =>
-          deliverLink(email, token, metadata?.locale === "en" ? "en" : "ro", metadata?.invite === true),
+        async sendMagicLink({ email, token, metadata }) {
+          const invite = metadata?.invite === true;
+          await deliverLink(email, token, metadata?.locale === "en" ? "en" : "ro", invite);
+          if (!invite) await rememberLoginRequest(token);
+        },
       }),
       ...(mcpEnabled()
         ? [

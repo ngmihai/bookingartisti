@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { confirmInquirySchema, extendHoldSchema, inquirySchema } from "../../booking-schema";
-import { profileSchema } from "../../artist-schema";
+import { linkKinds, profileSchema } from "../../artist-schema";
 import { destination } from "../../search-schema";
 import { weeklySchema, overrideSchema } from "../../schedule-schema";
 import { artists, artistSettings, bookings, holds, waitlistEntries } from "../db/schema";
@@ -60,8 +60,14 @@ const changes = {
         eventTypes: true,
         baseCity: true,
         instagram: true,
+        tiktok: true,
+        facebook: true,
+        threads: true,
+        x: true,
         youtube: true,
         spotify: true,
+        apple_music: true,
+        soundcloud: true,
         website: true,
       })
       .partial()
@@ -87,7 +93,7 @@ export function parseChange(tool: string, raw: unknown): Change {
     const source = (raw as { patch: Record<string, unknown> }).patch;
     data.patch = Object.fromEntries(Object.entries(data.patch).filter(([k]) => Object.hasOwn(source, k)));
     for (const [key, v] of Object.entries(data.patch)) {
-      if (v && typeof v === "string" && ["youtube", "spotify", "instagram", "website"].includes(key)) {
+      if (v && typeof v === "string" && (linkKinds as readonly string[]).includes(key)) {
         const url = new URL(v);
         if (url.protocol !== "https:" || url.username || url.password || url.hash || url.search)
           throw new Error();
@@ -228,7 +234,10 @@ export async function applyChange(db: DbOrTx, actor: Actor, c: Change, reason: s
           notifyEmail: current.notifyEmail ? "1" : "0",
           waitlistEnabled: current.waitlistEnabled ? "1" : "0",
           genres: current.genres.filter((g) => g.selected).map((g) => g.id),
-          ...Object.fromEntries(current.links.map((l) => [l.kind, l.url])),
+          ...Object.fromEntries(current.links.filter((l) => l.kind !== "other").map((l) => [l.kind, l.url])),
+          customLinks: current.links
+            .filter((l) => l.kind === "other" && l.label)
+            .map((l) => ({ label: l.label!, url: l.url })),
           ...patch,
         });
         if ((await saveProfile(db, actor, artistId, version, value)) !== "saved") throw new Error();

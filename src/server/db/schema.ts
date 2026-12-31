@@ -105,8 +105,9 @@ export const artistTranslations = pgTable("artist_translations", {
 export const artistMedia = pgTable("artist_media", {
   id: id(),
   artistId: artistId(),
-  kind: text({ enum: ["profile", "gallery", "video_link"] }).notNull(),
+  kind: text({ enum: ["profile", "gallery", "video_link", "audio_preview", "video_preview"] }).notNull(),
   storageKey: text("storage_key"),
+  mimeType: text("mime_type"),
   url: text(),
   width: integer(),
   height: integer(),
@@ -118,7 +119,10 @@ export const artistMedia = pgTable("artist_media", {
 export const artistLinks = pgTable("artist_links", {
   id: id(),
   artistId: artistId(),
-  kind: text({ enum: ["instagram", "youtube", "spotify", "website", "other"] }).notNull(),
+  kind: text({
+    enum: ["instagram", "tiktok", "facebook", "threads", "x", "youtube", "spotify", "apple_music", "soundcloud", "website", "other"],
+  }).notNull(),
+  label: text(),
   url: text().notNull(),
   sort: integer().notNull().default(0),
 },t=>[index("artist_link_order").on(t.artistId,t.sort)]);

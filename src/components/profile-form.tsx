@@ -3,10 +3,24 @@
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { galleryAction, toggleArtistVisibility, updateProfile } from "@/app/account-actions";
-import { artistTypes, linkKinds, maxPhotoBytes, minGigMinuteOptions, photoTypes, profileSchema } from "@/artist-schema";
+import { galleryAction, previewAction, toggleArtistVisibility, updateProfile } from "@/app/account-actions";
+import {
+  artistTypes,
+  extractCustomLinks,
+  inquiryHourOptions,
+  linkKinds,
+  maxCustomLinks,
+  maxPhotoBytes,
+  maxPreviewBytes,
+  minGigMinuteOptions,
+  photoTypes,
+  previewAccept,
+  profileSchema,
+} from "@/artist-schema";
 import { artistInitials } from "@/artist-initials";
 import { photoLoader } from "@/components/artist-photo";
+import { SocialIcon } from "./social-icons";
+import { GalleryEditor } from "./gallery-editor";
 import { PhoneInput } from "@/components/phone-input";
 import { noPasswordManager } from "@/form-attrs";
 import { Link } from "@/i18n/navigation";
@@ -23,6 +37,14 @@ export function ProfileForm({ profile, eventTypes, canPublish = false }: { event
   const [preview, setPreview] = useState<string>();
   const [dirty, setDirty] = useState(false);
   const [isPublic, setIsPublic] = useState(profile.isPublic);
+  const [customRows, setCustomRows] = useState(() =>
+    profile.links
+      .filter((link) => link.kind === "other")
+      .map((link, index) => ({ key: `init-${index}`, label: link.label ?? "", url: link.url })),
+  );
+  const [activePreview, setActivePreview] = useState(profile.preview);
+  const [previewNotice, setPreviewNotice] = useState<string | null>(null);
+  const nextCustomKey = useRef(customRows.length);
   // Keep the revision paired with the editable fields, even on a server refresh.
   const revision = useRef(profile.revision);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -33,6 +55,9 @@ export function ProfileForm({ profile, eventTypes, canPublish = false }: { event
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+  const requestWindows = profile.inquiryHours != null && !inquiryHourOptions.includes(profile.inquiryHours)
+    ? [...inquiryHourOptions, profile.inquiryHours].sort((a, b) => a - b)
+    : inquiryHourOptions;
   const photoUrl = preview ?? (profile.photoId ? `/api/v1/photos/${profile.photoId}` : null);
 
   return (
@@ -45,7 +70,12 @@ export function ProfileForm({ profile, eventTypes, canPublish = false }: { event
       const data = new FormData(event.currentTarget);
       // Do not serialize the browser's empty file placeholder as an upload.
       if (!fileInput.current?.files?.length) data.delete("photo");
-      const input = profileSchema.safeParse({ ...Object.fromEntries(data), eventTypes:data.getAll("eventTypes"), genres: data.getAll("genres") });
+      const input = profileSchema.safeParse({
+        ...Object.fromEntries(data),
+        eventTypes: data.getAll("eventTypes"),
+        genres: data.getAll("genres"),
+        customLinks: extractCustomLinks(data),
+      });
       if (!input.success) return setResult("invalid");
       if (photoUrl && !input.data.altText) return setResult("missingAlt");
       setResult(undefined);
@@ -194,6 +224,15 @@ export function ProfileForm({ profile, eventTypes, canPublish = false }: { event
               </select>
             </label>
             <p id="min-gig-hint" className="-mt-1 text-sm text-muted">{t("minGigHint")}</p>
+            <label className="field max-w-xs">{t("inquiryHours")}
+              <select name="inquiryHours" defaultValue={profile.inquiryHours ?? ""} aria-describedby="inquiry-hint">
+                <option value="">{t("inquiryDefault", { hours: profile.defaultInquiryHours })}</option>
+                {requestWindows.map((hours) => (
+                  <option key={hours} value={hours}>{tc("hours", { hours })}</option>
+                ))}
+              </select>
+            </label>
+            <p id="inquiry-hint" className="-mt-1 text-sm text-muted">{t("inquiryHint")}</p>
             <label className="genre w-fit">
               <input type="hidden" name="showGigCity" value="0" />
               <input type="checkbox" name="showGigCity" value="1" defaultChecked={profile.showGigCity} />
@@ -216,14 +255,71 @@ export function ProfileForm({ profile, eventTypes, canPublish = false }: { event
               {t("waitlistEnabled")}
             </label>
           </section>
-          <section>
+          <section className="grid gap-5">
             <h2>{t("links")}</h2>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               {linkKinds.map((kind) => (
-                <label key={kind} className="field">{t(kind)}
+                <label key={kind} className="field">
+                  <span className="flex items-center gap-2"><SocialIcon kind={kind} className="size-5" />{t(kind)}</span>
                   <input type="url" name={kind} maxLength={2048} {...noPasswordManager}
                     defaultValue={profile.links.find((link) => link.kind === kind)?.url ?? ""} />
                 </label>
+              ))}
+            </div>
+            <div className="grid gap-3 border-t border-rule pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold tracking-wide text-muted uppercase">{t("customLinks")}</h3>
+                {customRows.length < maxCustomLinks && (
+                  <button
+                    type="button"
+                    className="text-link text-sm"
+                    onClick={() => {
+                      const key = `row-${nextCustomKey.current++}`;
+                      setCustomRows((rows) => [...rows, { key, label: "", url: "" }]);
+                      setDirty(true);
+                    }}
+                  >
+                    + {t("addPlatform")}
+                  </button>
+                )}
+              </div>
+              {customRows.map((row) => (
+                <div
+                  key={row.key}
+                  className="grid gap-3 rounded-xl border border-rule bg-paper/60 p-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] sm:items-end"
+                >
+                  <label className="field">{t("platformName")}
+                    <input
+                      name="customLinkLabel"
+                      maxLength={40}
+                      placeholder={t("platformNamePlaceholder")}
+                      defaultValue={row.label}
+                      {...noPasswordManager}
+                    />
+                  </label>
+                  <label className="field">{t("platformUrl")}
+                    <input
+                      type="url"
+                      name="customLinkUrl"
+                      maxLength={2048}
+                      placeholder="https://"
+                      defaultValue={row.url}
+                      {...noPasswordManager}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    aria-label={t("removeLink")}
+                    title={t("removeLink")}
+                    onClick={() => {
+                      setCustomRows((rows) => rows.filter((entry) => entry.key !== row.key));
+                      setDirty(true);
+                    }}
+                    className="month-link min-h-[2.875rem] px-3 text-center text-sm"
+                  >
+                    ×
+                  </button>
+                </div>
               ))}
             </div>
           </section>
@@ -234,31 +330,87 @@ export function ProfileForm({ profile, eventTypes, canPublish = false }: { event
         <button className="primary shrink-0" disabled={pending}>{t(pending ? "working" : "save")}</button>
       </div>
     </form>
+    <GalleryEditor items={profile.gallery} dirty={dirty} pending={pending} onChange={(data,done) => {
+      start(async () => {
+        const saved = await galleryAction(profile.id, revision.current, data).catch(() => false);
+        if (saved) revision.current++;
+        done(saved);
+      });
+    }} />
     <details className="panel mt-6">
-      <summary className="cursor-pointer font-bold">{t("gallery")} · {profile.gallery.length}/6</summary>
-      <form className="mt-4 grid gap-4" onSubmit={e=>{
-        e.preventDefault();
-        const button=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement;
-        const data=new FormData(e.currentTarget);
-        data.set("action",button.name);data.set("mediaId",button.value);
-        if(button.name!=="add")data.delete("photo");
-        start(async()=>{
-          if(await galleryAction(profile.id,revision.current,data)) {
-            revision.current++;setResult("saved");(e.target as HTMLFormElement).reset();
-          } else setResult("invalid");
-        });
-      }}>
+      <summary className="cursor-pointer font-bold">{t("previewSection")}</summary>
+      <form
+        className="mt-4 grid gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setPreviewNotice(null);
+          const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+          const action = submitter?.name === "remove" ? "remove" : "set";
+          const data = new FormData(e.currentTarget);
+          data.set("action", action);
+          if (action === "set") {
+            const file = data.get("preview");
+            if (!(file instanceof File) || !file.size || file.size > maxPreviewBytes) {
+              setPreviewNotice("invalidPreview");
+              return;
+            }
+          } else {
+            data.delete("preview");
+          }
+          const formEl = e.currentTarget;
+          start(async () => {
+            const res = await previewAction(profile.id, revision.current, data).catch(() => ({
+              ok: false as const,
+              code: "failed" as const,
+            }));
+            if (res.ok) {
+              revision.current += 1;
+              setActivePreview(res.preview);
+              setPreviewNotice("previewSaved");
+              formEl.reset();
+            } else {
+              setPreviewNotice(res.code);
+            }
+          });
+        }}
+      >
         <fieldset disabled={dirty || pending} className="grid gap-3">
-          {profile.gallery.map((photo,i)=><div key={photo.id} className="flex items-center flex-wrap gap-4">
-            <Image loader={photoLoader} src={`/api/v1/photos/${photo.id}`} alt={photo.alt??""} width={90} height={70} />
-            {i>0 && <button name="first" value={photo.id} formNoValidate className="text-link">{t("moveFirst")}</button>}
-            <button name="remove" value={photo.id} formNoValidate className="text-link">{t("removePhoto")}</button>
-          </div>)}
-          {profile.gallery.length<6 && <>
-            <label className="field">{t("choosePhoto")}<input type="file" name="photo" required accept={photoTypes.join(",")}/></label>
-            <label className="field">{t("galleryAlt")}<input name="alt" required maxLength={250}/></label>
-            <button className="secondary" name="add">{t("addPhoto")}</button>
-          </>}
+          <p className="text-sm text-muted">{t("previewHint")}</p>
+          {activePreview && (
+            <div className="flex flex-wrap items-center gap-4 rounded-xl border border-rule bg-paper/60 p-3">
+              {activePreview.kind === "video_preview" ? (
+                <video
+                  controls
+                  playsInline
+                  preload="metadata"
+                  src={`/api/v1/previews/${activePreview.id}`}
+                  className="max-h-48 rounded-lg bg-black"
+                />
+              ) : (
+                <audio
+                  controls
+                  preload="metadata"
+                  src={`/api/v1/previews/${activePreview.id}`}
+                  className="w-full max-w-sm"
+                />
+              )}
+              <button type="submit" name="remove" formNoValidate className="text-link text-sm">
+                {t("removePreview")}
+              </button>
+            </div>
+          )}
+          <label className="field">
+            {t("choosePreview")}
+            <input type="file" name="preview" accept={previewAccept} />
+          </label>
+          <button type="submit" name="set" className="secondary w-fit">
+            {t("uploadPreview")}
+          </button>
+          {previewNotice && (
+            <p role="status" className="notice">
+              {t(previewNotice as "previewSaved")}
+            </p>
+          )}
         </fieldset>
       </form>
     </details>

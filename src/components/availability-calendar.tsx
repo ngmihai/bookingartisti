@@ -1,4 +1,5 @@
 "use client";
+import { OverlayClose } from "@/components/ui/overlay-close";
 import { areaName, type Area } from "@/regions";
 
 import { Temporal } from "@js-temporal/polyfill";
@@ -426,7 +427,7 @@ export function AvailabilityCalendar({
     <div className="panel hidden gap-3 text-sm lg:grid">
       <h4 className="font-bold tracking-tight">{tb("howItWorksTitle")}</h4>
       <ol className="grid gap-2.5 text-muted">
-        {[tb("howItWorks1",{hours:inquiryHours}), tb("howItWorks2"), tb("howItWorks3")].map((text, index) => (
+        {[tb("howItWorks1"), tb("howItWorks2"), tb("howItWorks3")].map((text, index) => (
           <li key={text} className="flex items-start gap-2.5">
             <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-control text-xs font-bold text-ink">
               {index + 1}
@@ -950,15 +951,7 @@ export function AvailabilityCalendar({
                         <h3 className="text-lg font-bold tracking-tight">{t("selection")}</h3>
                         <span className="count-badge">{t("selectionCount", { count: selectedEntries.length })}</span>
                       </div>
-                      <button
-                        type="button"
-                        className="icon-button size-9 shrink-0"
-                        aria-label={t("closeSelection")}
-                        onClick={() => setSheetOpen(false)}
-                      >
-                        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor"
-                          strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-                      </button>
+                      <OverlayClose label={t("closeSelection")} onClose={() => setSheetOpen(false)} />
                     </div>
                     <ul className="mt-4 grid gap-2.5 border-t border-rule pt-4">
                       {selectedEntries.map(([key, interval]) => renderSelectedItem(key, interval))}
@@ -1141,7 +1134,7 @@ export function AvailabilityCalendar({
               <div className="panel grid gap-5">
                 <div>
                   <h3 className="text-xl font-bold tracking-tight">{tb("reviewTitle")}</h3>
-                  <p className="mt-1 text-sm text-muted">{tb("reviewHint")}</p>
+                  <p className="mt-1 text-sm text-muted">{tb("reviewHint", { hours: inquiryHours })}</p>
                 </div>
 
                 <div className="grid gap-4 rounded-xl border border-rule bg-paper/60 p-4 text-sm">

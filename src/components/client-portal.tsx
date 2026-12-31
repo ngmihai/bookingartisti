@@ -176,7 +176,7 @@ export function ClientPortal() {
                       </ul>
                       {item.expiresAt && (
                         <p className="text-xs text-muted">
-                          {tb("deadline")}: {formatBucharestDateTime(new Date(item.expiresAt), locale)}
+                          {tb(item.status === "inquiry" ? "requestExpires" : "deadline")}: {formatBucharestDateTime(new Date(item.expiresAt), locale)}
                         </p>
                       )}
                       {item.declinedReason && (

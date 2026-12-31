@@ -1,5 +1,6 @@
 "use server";
 
+import { galleryChangeSchema } from "@/gallery-schema";
 import { saveSchedule } from "@/server/booking/schedules";
 import { writeAudit } from "@/server/audit";
 import { and, eq } from "drizzle-orm";
@@ -9,14 +10,15 @@ import {symmetricDecrypt} from "better-auth/crypto";
 import {mcpEnabled} from "@/server/mcp/config";
 import { getLocale } from "next-intl/server";
 import { z } from "zod";
-import { emailSchema, inviteSchema, profileSchema } from "@/artist-schema";
+import { emailSchema, extractCustomLinks, inviteSchema, profileSchema } from "@/artist-schema";
 import { redirect } from "@/i18n/navigation";
+import { forgetLoginRequest, inspectLoginLink, rememberLoginRequest } from "@/server/login-link";
 import { auth, getActor, sendAccessLink } from "@/server/auth";
 import { createArtist } from "@/server/artists";
 import { revokeArtistIcsToken, rotateArtistIcsToken } from "@/server/booking/ics";
 import { getDb } from "@/server/db";
 import { artists, users } from "@/server/db/schema";
-import { changeGallery, saveProfile, setArtistVisibility } from "@/server/profiles";
+import { changeGallery, changePreview, saveProfile, setArtistVisibility } from "@/server/profiles";
 
 function revalidateArtistViews() {
   revalidatePath("/[locale]/dashboard", "layout");
@@ -31,30 +33,43 @@ export async function requestLink(form: FormData) {
   if (!email.success) return "invalid";
   try {
     // Do not reveal which users exist, or whether delivery was throttled.
-    await sendAccessLink(email.data, await getLocale());
+    const result = await sendAccessLink(email.data, await getLocale());
+    if (result !== "sent") await rememberLoginRequest();
     return "checkInbox";
   } catch {
     return "failed";
   }
 }
 
-export async function confirmLink(token: string) {
-  if (!z.string().min(1).max(256).safeParse(token).success) return false;
+export async function openLoginLink(token: string, intent: "open" | "confirm") {
+  if (typeof token !== "string" || (intent !== "open" && intent !== "confirm")) {
+    return { state: "expired" } as const;
+  }
+  const link = await inspectLoginLink(token);
+  if (!link) return { state: "expired" } as const;
+  const actor = await getActor();
+  const switching = Boolean(actor && actor.id !== link.accountId);
+  if (intent === "open" && (!link.sameBrowser || switching)) {
+    return { state: "confirm", email: link.maskedEmail, switching } as const;
+  }
+
   try {
     await auth().api.magicLinkVerify({ headers: await headers(), query: { token } });
-    if(mcpEnabled()){
-      const jar=await cookies();
-      const resume=jar.get("ba_resume")?.value;
-      if(resume){
-        jar.delete("ba_resume");
-        const query=await symmetricDecrypt({key:process.env.BETTER_AUTH_SECRET!,data:resume}).catch(()=>"");
-        if(query.startsWith("?"))return "/api/auth/oauth2/authorize"+query;
-      }
-    }
-    return true;
   } catch {
-    return false;
+    // The link may have expired or been redeemed in another tab since inspection.
+    return { state: "expired" } as const;
   }
+  await forgetLoginRequest(token);
+  if (mcpEnabled()) {
+    const jar = await cookies();
+    const resume = jar.get("ba_resume")?.value;
+    if (resume) {
+      jar.delete("ba_resume");
+      const query = await symmetricDecrypt({ key: process.env.BETTER_AUTH_SECRET!, data: resume }).catch(() => "");
+      if (query.startsWith("?")) return { state: "signedIn", resume: "/api/auth/oauth2/authorize" + query } as const;
+    }
+  }
+  return { state: "signedIn" } as const;
 }
 
 export async function signOut() {
@@ -112,7 +127,12 @@ export async function resendInvite(id: string) {
 export async function updateProfile(id: string, revision: number, form: FormData) {
   const actor = await getActor();
   if (!actor || !z.uuid().safeParse(id).success) return "forbidden";
-  const input = profileSchema.safeParse({ ...Object.fromEntries(form), eventTypes:form.getAll("eventTypes"), genres: form.getAll("genres") });
+  const input = profileSchema.safeParse({
+    ...Object.fromEntries(form),
+    eventTypes: form.getAll("eventTypes"),
+    genres: form.getAll("genres"),
+    customLinks: extractCustomLinks(form),
+  });
   if (!input.success || !z.int32().nonnegative().safeParse(revision).success) return "invalid";
   const photo = form.get("photo");
   try {
@@ -173,15 +193,36 @@ export async function revokeIcsTokenAction(artistId: string) {
 export async function galleryAction(id:string, revision:number, form:FormData) {
   const actor=await getActor();
   if(!actor || !z.uuid().safeParse(id).success || !Number.isSafeInteger(revision))return false;
-  const action=form.get("action"), file=form.get("photo"), mediaId=String(form.get("mediaId"));
-  const change=action==="add" && file instanceof File ? {action,file,alt:String(form.get("alt")??"")} as const :
-    (action==="remove"||action==="first") && z.uuid().safeParse(mediaId).success ? {action,mediaId} as const:null;
-  if(!change)return false;
+  const parsed = galleryChangeSchema.safeParse({...Object.fromEntries(form), file:form.get("photo")});
+  if (!parsed.success) return false;
   try {
-    const ok=await changeGallery(getDb(),actor,id,revision,change);
+    const ok=await changeGallery(getDb(),actor,id,revision,parsed.data);
     if(ok)revalidateArtistViews();
     return ok;
   }catch{return false;}
+}
+
+export async function previewAction(id: string, revision: number, form: FormData) {
+  const actor = await getActor();
+  if (!actor || !z.uuid().safeParse(id).success || !Number.isSafeInteger(revision)) {
+    return { ok: false as const, code: "forbidden" as const };
+  }
+  const action = form.get("action");
+  const file = form.get("preview");
+  const change =
+    action === "set" && file instanceof File && file.size > 0
+      ? ({ action: "set", file } as const)
+      : action === "remove"
+        ? ({ action: "remove" } as const)
+        : null;
+  if (!change) return { ok: false as const, code: "invalidPreview" as const };
+  try {
+    const result = await changePreview(getDb(), actor, id, revision, change);
+    if (result.ok) revalidateArtistViews();
+    return result;
+  } catch {
+    return { ok: false as const, code: "failed" as const };
+  }
 }
 
 export async function saveHoursAction(id:string, raw:unknown) {

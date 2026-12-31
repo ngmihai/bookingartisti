@@ -13,6 +13,7 @@ const cspDirectives = [
     : "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
   "font-src 'self' data:",
   "connect-src 'self' https://challenges.cloudflare.com",
   "frame-src https://challenges.cloudflare.com",
@@ -42,6 +43,8 @@ const privatePaths = [
 
 export default withNextIntl({
   devIndicators: false,
+  // Match the exact WebP variants served by /api/v1/photos/[id].
+  images: { imageSizes: [128, 256], deviceSizes: [512, 1024, 1600] },
   // 4 MiB image plus form fields and multipart overhead.
   experimental: { serverActions: { bodySizeLimit: "4.25mb" } },
   serverExternalPackages: ["@react-email/render", "@react-pdf/renderer"],

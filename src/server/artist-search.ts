@@ -1,6 +1,6 @@
-import { and, eq, exists, ilike, isNotNull, sql } from "drizzle-orm";
+import { and, eq, exists, ilike, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Locale } from "next-intl";
-import { fold, searchSchema, type Filters } from "../search-schema";
+import { fold, parseShortlistSlugs, searchSchema, type Filters } from "../search-schema";
 import { artistCounty } from "./artist-regions";
 import { normalizeCity } from "./booking/cities";
 import { batchAvailability } from "./booking/load-availability";
@@ -50,7 +50,8 @@ export async function searchArtists(
   input: Partial<Filters>,
   options: { featured?: boolean; eventType?: string } = {},
 ) {
-  const { q = "", city, country, county, date, genre, locale, page, limit } = searchSchema.parse(input);
+  const { q = "", city, country, county, date, genre, shortlist, locale, page, limit } = searchSchema.parse(input);
+  const shortlistSlugs = parseShortlistSlugs(shortlist);
   const query = fold(q);
   const tokens = query.split(/\s+/).filter(Boolean);
   return db.transaction(
@@ -72,6 +73,7 @@ export async function searchArtists(
             eq(doc.locale, locale),
             eq(artists.isPublic, true),
             options.featured ? isNotNull(artists.featuredRank) : undefined,
+            shortlistSlugs.length ? inArray(artists.slug, shortlistSlugs) : undefined,
             genre?.startsWith("type-")
               ? sql`${artists.artistType}=${genre.slice(5)}`
               : genre
@@ -127,7 +129,7 @@ export async function searchArtists(
       const items = visible.flatMap(({ id, local, event, availability }) => {
         const artist = profiles.find((p) => p.id === id);
         if (!artist) return [];
-        const { displayName, artistType, slug, baseCity, photoId, altText, tagline, genres } = artist;
+        const { displayName, artistType, slug, baseCity, photoId, altText, tagline, genres, preview } = artist;
         return [
           {
             displayName,
@@ -138,6 +140,7 @@ export async function searchArtists(
             altText,
             tagline,
             genres,
+            preview,
             availability,
             travel:
               city || county || (country && country !== "RO")
@@ -163,5 +166,5 @@ export async function searchArtists(
 }
 export type ArtistCardData = Awaited<ReturnType<typeof searchArtists>>["items"][number];
 export function listFeaturedArtists(db: Database, locale: Locale) {
-  return searchArtists(db, { locale, limit: 3 }, { featured: true });
+  return searchArtists(db, { locale, limit: 8 }, { featured: true });
 }

@@ -120,6 +120,20 @@
       "when": 1798279092158,
       "tag": "0016_agency_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798665000000,
+      "tag": "0017_social_and_previews",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798666000000,
+      "tag": "0018_romanian_genres",
+      "breakpoints": true
     }
   ]
 }

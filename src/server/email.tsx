@@ -12,7 +12,7 @@ export { deliverEmail, type EmailAttachment } from "./mail-transport";
 export async function deliverLink(email: string, token: string, locale: Locale, invite: boolean) {
   const t = createTranslator({ locale, messages: locale === "en" ? en : ro, namespace: "Mail" });
   const url = new URL(getPathname({ locale, href: "/verify" }), appOrigin());
-  // The fragment stays in the browser. Only the confirmation button submits it.
+  // The fragment stays in the browser. Verification uses a same-origin POST.
   url.hash = token;
   const subject = t(invite ? "inviteSubject" : "loginSubject");
   const intro = t(invite ? "invite" : "login");

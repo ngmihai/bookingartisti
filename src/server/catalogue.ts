@@ -1,12 +1,20 @@
-import { and, asc, eq, inArray, or,sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { Locale } from "next-intl";
 import { z } from "zod";
+import { maxGalleryPhotos, maxGalleryVideos, youtubeVideo, type GalleryItem } from "../gallery-schema";
 import { loadMonthAvailability, monthSchema } from "./booking/load-availability";
-import { readPhoto } from "./photo";
 import type { Database } from "./db";
 import {
-  globalSettings,artistSettings,artistGenres, artistLinks, artistMedia, artists, artistTranslations, genres, genreTranslations,
+  artistGenres,
+  artistLinks,
+  artistMedia,
+  artists,
+  artistTranslations,
+  genres,
+  genreTranslations,
 } from "./db/schema";
+import { readPhoto } from "./photo";
+import { readPreview } from "./preview";
 
 type Reader = Pick<Database, "select">;
 
@@ -41,7 +49,7 @@ export async function listPublicArtists(db: Reader, locale: Locale, genreKey?: s
   if (!rows.length) return [];
 
   const ids = rows.map((row) => row.id);
-  const [translations, tags] = await Promise.all([
+  const [translations, tags, previews] = await Promise.all([
     db.select({
       artistId: artistTranslations.artistId, locale: artistTranslations.locale,
       bio: artistTranslations.bio, tagline: artistTranslations.tagline,
@@ -51,6 +59,13 @@ export async function listPublicArtists(db: Reader, locale: Locale, genreKey?: s
     }).from(artistGenres).innerJoin(genres, eq(genres.id, artistGenres.genreId))
       .innerJoin(genreTranslations, eq(genreTranslations.genreId, genres.id))
       .where(inArray(artistGenres.artistId, ids)).orderBy(asc(genreTranslations.label)),
+    db.select({
+      id: artistMedia.id, artistId: artistMedia.artistId, kind: artistMedia.kind,
+    }).from(artistMedia).where(and(
+      inArray(artistMedia.artistId, ids),
+      inArray(artistMedia.kind, ["audio_preview", "video_preview"]),
+      eq(artistMedia.isPublic, true),
+    )).orderBy(asc(artistMedia.sort)),
   ]);
 
   return rows.flatMap((artist) => {
@@ -59,7 +74,11 @@ export async function listPublicArtists(db: Reader, locale: Locale, genreKey?: s
     const artistText = translations.filter((item) => item.artistId === artist.id);
     const bio = pickText(artistText, locale, (row) => row.bio);
     const tagline = pickText(artistText, locale, (row) => row.tagline);
-    return [{ ...artist, bio, tagline, genres: artistTags }];
+    const previewRow = previews.find((row) => row.artistId === artist.id);
+    const preview = previewRow
+      ? { id: previewRow.id, kind: previewRow.kind as "audio_preview" | "video_preview" }
+      : null;
+    return [{ ...artist, bio, tagline, genres: artistTags, preview }];
   });
 }
 
@@ -72,7 +91,7 @@ export async function loadPublicProfile(db: Reader, slug: string, locale: Locale
   )).where(and(eq(artists.slug, slug), eq(artists.isPublic, true)));
   if (!artist) return null;
 
-  const [translations, tags, links, gallery] = await Promise.all([
+  const [translations, tags, links, gallery, previews] = await Promise.all([
     db.select({
       locale: artistTranslations.locale, bio: artistTranslations.bio, tagline: artistTranslations.tagline,
       seoTitle: artistTranslations.seoTitle, seoDescription: artistTranslations.seoDescription,
@@ -83,15 +102,31 @@ export async function loadPublicProfile(db: Reader, slug: string, locale: Locale
       .innerJoin(genreTranslations, eq(genreTranslations.genreId, genres.id))
       .where(eq(artistGenres.artistId, artist.id)).orderBy(asc(genreTranslations.label)),
     db.select({
-      id: artistLinks.id, kind: artistLinks.kind, url: artistLinks.url,
+      id: artistLinks.id, kind: artistLinks.kind, label: artistLinks.label, url: artistLinks.url,
     }).from(artistLinks).where(eq(artistLinks.artistId, artist.id)).orderBy(asc(artistLinks.sort)),
-    db.select({id:artistMedia.id,alt:artistMedia.altText,width:artistMedia.width,height:artistMedia.height})
-      .from(artistMedia).where(and(eq(artistMedia.artistId,artist.id),eq(artistMedia.kind,"gallery"),eq(artistMedia.isPublic,true)))
-      .orderBy(asc(artistMedia.sort)).limit(6),
+    db.select({id:artistMedia.id,alt:artistMedia.altText,kind:artistMedia.kind,url:artistMedia.url})
+      .from(artistMedia).where(and(eq(artistMedia.artistId,artist.id),inArray(artistMedia.kind,["gallery","video_link"]),eq(artistMedia.isPublic,true)))
+      .orderBy(asc(artistMedia.sort),asc(artistMedia.id)).limit(maxGalleryPhotos + maxGalleryVideos),
+    db.select({ id: artistMedia.id, kind: artistMedia.kind }).from(artistMedia)
+      .where(and(
+        eq(artistMedia.artistId, artist.id),
+        inArray(artistMedia.kind, ["audio_preview", "video_preview"]),
+        eq(artistMedia.isPublic, true),
+      )).orderBy(asc(artistMedia.sort)).limit(1),
   ]);
 
+  const preview = previews[0]
+    ? { id: previews[0].id, kind: previews[0].kind as "audio_preview" | "video_preview" }
+    : null;
+
   return {
-    ...artist,gallery,
+    ...artist,
+    gallery: gallery.flatMap<GalleryItem>(({id,alt,kind,url}) => {
+      if (kind === "gallery") return [{id,alt,url:null}];
+      const video = youtubeVideo.safeParse(url);
+      return video.success ? [{id,alt,url:video.data}] : [];
+    }),
+    preview,
     bio: pickText(translations, locale, (row) => row.bio),
     tagline: pickText(translations, locale, (row) => row.tagline),
     seoTitle: pickText(translations, locale, (row) => row.seoTitle),
@@ -111,16 +146,25 @@ export async function loadPublicPhoto(db: Reader, photoId: string) {
   return photo?.key ? readPhoto(photo.key) : null;
 }
 
+export async function loadPublicPreview(db: Reader, mediaId: string) {
+  if (!z.uuid().safeParse(mediaId).success) return null;
+  const [item] = await db.select({ key: artistMedia.storageKey, mimeType: artistMedia.mimeType })
+    .from(artistMedia)
+    .innerJoin(artists, and(
+      eq(artists.id, artistMedia.artistId),
+      eq(artists.isPublic, true),
+      eq(artistMedia.isPublic, true),
+      inArray(artistMedia.kind, ["audio_preview", "video_preview"]),
+    )).where(eq(artistMedia.id, mediaId));
+  if (!item?.key || !item.mimeType) return null;
+  const buffer = await readPreview(item.key);
+  return buffer ? { buffer, mimeType: item.mimeType } : null;
+}
+
 export async function loadPublicMonth(db: Reader, slug: string, month: string, now = Date.now(), city?:string) {
   if (!monthSchema.safeParse(month).success) return null;
   const [artist] = await db.select({ id: artists.id }).from(artists)
     .where(and(eq(artists.slug, slug), eq(artists.isPublic, true)));
   if (!artist) return null;
   return loadMonthAvailability(db, artist.id, month, { now, city });
-}
-
-export async function longestInquiryHours(db:Reader){
- const [row]=await db.select({hours:sql<number>`max(coalesce(${artistSettings.inquiryHours},${globalSettings.inquiryHours}))`})
-   .from(artists).crossJoin(globalSettings).leftJoin(artistSettings,eq(artists.id,artistSettings.artistId)).where(eq(artists.isPublic,true));
- return row?.hours??null;
 }

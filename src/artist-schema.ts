@@ -11,11 +11,49 @@ export const inviteSchema = z.object({
   locale: z.enum(["ro", "en"]),
 });
 
-export const linkKinds = ["instagram", "youtube", "spotify", "website"] as const;
+export const linkKinds = [
+  "instagram",
+  "tiktok",
+  "facebook",
+  "threads",
+  "x",
+  "youtube",
+  "spotify",
+  "apple_music",
+  "soundcloud",
+  "website",
+] as const;
+
+export const maxCustomLinks = 12;
+
 const webLink = z.string().trim().max(2048).pipe(z.union([z.literal(""), z.httpUrl()])).default("");
+
+export const customLinkSchema = z.object({
+  label: z.string().trim().min(1).max(40),
+  url: z.string().trim().max(2048).pipe(z.httpUrl()),
+});
+
+export function extractCustomLinks(form: FormData): { label: string; url: string }[] {
+  const labels = form.getAll("customLinkLabel").map((value) => String(value).trim());
+  const urls = form.getAll("customLinkUrl").map((value) => String(value).trim());
+  const count = Math.max(labels.length, urls.length);
+  const rows: { label: string; url: string }[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const label = labels[i] ?? "";
+    const url = urls[i] ?? "";
+    // Ignore completely empty rows; keep half-filled rows so Zod rejects them cleanly.
+    if (!label && !url) continue;
+    rows.push({ label, url });
+  }
+  return rows;
+}
+
 const bio = z.string().trim().max(5000).default("");
 export const maxPhotoBytes = 4 * 1024 * 1024;
 export const photoTypes = ["image/jpeg", "image/webp", "image/png"];
+export const maxPreviewBytes = 4 * 1024 * 1024;
+export const previewAccept = "audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm,video/mp4,video/webm,.mp3,.m4a,.wav,.ogg,.webm,.mp4";
+export const inquiryHourOptions = [12, 24, 48, 72, 120, 168];
 export const minGigMinuteOptions = [30, 60, 90, 120, 150, 180, 240, 300, 360, 480] as const;
 
 const optionalMinGigMinutes = z.union([
@@ -46,11 +84,24 @@ export const profileSchema = z.object({
   altText: z.string().trim().max(250).default(""),
   genres: z.array(z.uuid()).max(32).default([]).transform((ids) => [...new Set(ids)]),
   instagram: webLink,
+  tiktok: webLink,
+  facebook: webLink,
+  threads: webLink,
+  x: webLink,
   youtube: webLink,
   spotify: webLink,
+  apple_music: webLink,
+  soundcloud: webLink,
   website: webLink,
+  customLinks: z.array(customLinkSchema).max(maxCustomLinks).default([]),
   showGigCity: z.enum(["0", "1"]).default("1").transform((value) => value === "1"),
   minGigMinutes: optionalMinGigMinutes,
+  // An empty selection restores inheritance. Missing fields leave the setting untouched.
+  inquiryHours: z.union([
+    z.literal("").transform(() => null),
+    z.null(),
+    z.union([z.number(), z.string().regex(/^\d+$/).transform(Number)]).pipe(z.int().min(1).max(168)),
+  ]).optional(),
   notifyEmail: z.enum(["0", "1"]).default("1").transform((value) => value === "1"),
   notifyWhatsapp: z.enum(["0", "1"]).default("1").transform((value) => value === "1"),
   waitlistEnabled: z.enum(["0", "1"]).default("1").transform((value) => value === "1"),
@@ -58,3 +109,4 @@ export const profileSchema = z.object({
 
 export type ProfileInput = z.infer<typeof profileSchema>;
 export type InviteInput = z.infer<typeof inviteSchema>;
+export type CustomLinkInput = z.infer<typeof customLinkSchema>;

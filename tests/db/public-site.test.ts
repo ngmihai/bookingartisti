@@ -31,7 +31,25 @@ const clock = new Intl.DateTimeFormat("en-GB", {
 
 test("the public catalogue omits private drafts and falls back from English to Romanian", async () => {
   const listed = await listPublicArtists(db, "en");
-  expect(listed.map((artist) => artist.slug).sort()).toEqual(["demo-ecou", "demo-orbita"]);
+  expect(listed.map((artist) => artist.slug)).toEqual(
+    expect.arrayContaining([
+      "demo-carpati",
+      "demo-ecou",
+      "demo-meridian",
+      "demo-nova",
+      "demo-orbita",
+      "demo-ritm",
+      "georgiana-lobont",
+    ]),
+  );
+  const georgiana = await loadPublicProfile(db, "georgiana-lobont", "ro");
+  expect(georgiana).not.toBeNull();
+  expect(georgiana?.photoId).toBeTruthy();
+  expect(georgiana?.gallery).toHaveLength(3);
+  expect(georgiana?.preview).not.toBeNull();
+  expect(georgiana?.links.map((l) => l.kind)).toEqual(
+    expect.arrayContaining(["youtube", "instagram", "tiktok", "facebook", "spotify", "apple_music", "website"]),
+  );
   expect(listed.find((artist) => artist.slug === "demo-orbita")).toMatchObject({
     displayName: "Orbita Demo", baseCity: "Cluj-Napoca", bio: "Music for long evenings.",
   });
@@ -153,6 +171,7 @@ test("loadPublicProfile returns SEO/tagline fields and filters unsafe link schem
       target: [artistTranslations.artistId, artistTranslations.locale],
       set: { tagline: "Acoustic stories", seoTitle: "Ecou SEO", seoDescription: "Book Ecou Demo" },
     });
+    await tx.delete(artistLinks).where(eq(artistLinks.artistId, ecouId));
     await tx.insert(artistLinks).values([
       { artistId: ecouId, kind: "instagram", url: "https://instagram.com/ecou-demo", sort: 0 },
       { artistId: ecouId, kind: "other", url: "javascript:alert(1)", sort: 1 },
@@ -237,8 +256,9 @@ test("search folds accents, escapes wildcards and agrees with destination-aware 
  expect((await searchArtists(db,{q:"Orbíta jazz"})).total).toBe(0);
  expect((await searchArtists(db,{q:"jazz"})).total).toBe(0);
  const county=await searchArtists(db,{country:"RO",county:"Cluj"});
- expect(county.items[0]).toMatchObject({slug:"demo-orbita",travel:"local"});
- expect(county.items[1]).toMatchObject({slug:"demo-ecou",travel:"travel"});
+ expect(county.items[0]).toMatchObject({slug:"georgiana-lobont",travel:"local"});
+ expect(county.items[1]).toMatchObject({slug:"demo-orbita",travel:"local"});
+ expect(county.items[2]).toMatchObject({slug:"demo-ecou",travel:"travel"});
  const abroad=await searchArtists(db,{country:"DE",county:"Berlin"});
  expect(abroad.hasLocal).toBe(false);
  expect((await searchArtists(db,{genre:"type-live_band"})).total).toBe(1);

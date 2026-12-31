@@ -1,9 +1,17 @@
-.account h1 {
+.account h1:not(.public-title) {
   font-size: clamp(2.5rem, 5vw, 4.6rem);
   font-weight: 720;
   line-height: 1;
   letter-spacing: -.055em;
   overflow-wrap: anywhere;
+}
+
+.account .access-form {
+  --title-max: 3.25rem;
+}
+
+.account .access-form .field {
+  gap: 0;
 }
 
 .account h2 {
@@ -79,5 +87,4 @@
 
 @media (max-width: 900px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
-  .account .hero { text-align: left; }
 }

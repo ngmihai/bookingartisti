@@ -47,7 +47,7 @@ export default async function ShareBookingPage({ params }: PageProps<"/[locale]/
           </div>
           {view.expiresAt && (
             <div>
-              <dt className="text-xs font-semibold text-muted uppercase">{t("deadline")}</dt>
+              <dt className="text-xs font-semibold text-muted uppercase">{t(view.status === "inquiry" ? "requestExpires" : "deadline")}</dt>
               <dd className="mt-1 font-semibold">{formatBucharestDateTime(new Date(view.expiresAt), locale)}</dd>
             </div>
           )}

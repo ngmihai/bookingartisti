@@ -41,18 +41,13 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
     return getPathname({ locale: option, href: path });
   };
 
+  const isPortal = path === "/login" || path === "/verify" || path.startsWith("/dashboard");
 
-  const isPortal = path === "/login" || path.startsWith("/dashboard");
-
-  const navLinkClass = (active: boolean) =>
-    `inline-flex min-h-11 flex-auto items-center justify-center rounded-full px-2.5 text-[13px] font-bold whitespace-nowrap transition-colors sm:px-3.5 sm:text-sm lg:min-h-11 lg:flex-initial lg:rounded-none lg:border-0 lg:bg-transparent lg:px-1 ${
-      active
-        ? "border border-ink bg-control text-ink lg:underline lg:decoration-accent lg:decoration-2 lg:underline-offset-6"
-        : "border border-rule bg-surface text-muted hover:border-ink hover:text-ink lg:hover:text-ink"
-    }`;
+  const navLinkClass =
+    "inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap text-sm font-bold text-muted transition-colors hover:text-ink aria-[current]:text-ink aria-[current]:underline aria-[current]:decoration-accent aria-[current]:decoration-2 aria-[current]:underline-offset-6";
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 py-4 sm:py-6 lg:flex-nowrap lg:gap-x-6">
+    <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-4 sm:pt-6 lg:pb-6 lg:flex-nowrap lg:gap-x-6">
       <a
         href={getPathname({ locale, href: "/" })}
         className="order-1 flex min-h-11 shrink-0 items-center gap-1.5 max-[360px]:text-[13px] text-base font-extrabold tracking-[-0.05em] whitespace-nowrap sm:gap-2 sm:text-xl lg:text-2xl"
@@ -89,35 +84,27 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
 
       <nav
         aria-label={t("brand")}
-        className={`flex w-full flex-wrap items-center gap-1.5 border-t border-rule pt-3 order-3 lg:order-2 lg:ml-auto lg:w-auto lg:items-center lg:gap-5 lg:border-t-0 lg:pt-0`}
+        className="order-3 flex w-full items-center justify-between gap-2 border-b border-rule sm:justify-start sm:gap-6 lg:order-2 lg:ml-auto lg:w-auto lg:border-0"
       >
         <Link
           href="/artists"
           aria-current={path === "/artists" || path === "/artists/[slug]" ? "page" : undefined}
-          className={navLinkClass(path === "/artists" || path === "/artists/[slug]")}
+          className={navLinkClass}
         >
           {t("browse")}
         </Link>
         <Link
           href="/my-bookings"
           aria-current={path === "/my-bookings" ? "page" : undefined}
-          className={navLinkClass(path === "/my-bookings")}
+          className={navLinkClass}
         >
           {t("myBookings")}
         </Link>
         <Link
           href={signedIn ? "/dashboard" : "/login"}
           aria-current={isPortal ? "page" : undefined}
-          className={`inline-flex min-h-11 flex-auto items-center justify-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold whitespace-nowrap transition-colors sm:px-3.5 sm:text-sm lg:min-h-11 lg:flex-initial lg:px-3.5 lg:py-1.5 ${
-            isPortal
-              ? "border border-ink bg-control text-ink"
-              : "border border-rule bg-surface text-ink hover:border-ink"
-          }`}
+          className={navLinkClass}
         >
-          <svg aria-hidden="true" viewBox="0 0 24 24" className="hidden size-4 shrink-0 text-accent sm:inline-block" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="8" r="4" />
-            <path d="M5 20a7 7 0 0 1 14 0" />
-          </svg>
           <span className="lg:hidden">{t(signedIn ? "dashboardShort" : "accessShort")}</span>
           <span className="hidden lg:inline">{t(signedIn ? "dashboard" : "access")}</span>
         </Link>

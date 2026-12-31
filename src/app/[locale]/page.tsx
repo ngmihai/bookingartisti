@@ -1,13 +1,12 @@
-import { ArtistCard } from "@/components/artist-card";
 import { ArtistAsk } from "@/components/artist-ask";
-import { askEnabled } from "@/server/ask/provider";
+import { ArtistCard } from "@/components/artist-card";
 import { ArtistSearch } from "@/components/artist-search";
-import { ArtistAvatar } from "@/components/artist-photo";
+import { FeaturedCarousel } from "@/components/featured-carousel";
+import { ShortlistBar } from "@/components/shortlist-bar";
+import { askEnabled } from "@/server/ask/provider";
 import { listFeaturedArtists, listGenresAndEventTypes } from "@/server/artist-search";
-import { longestInquiryHours } from "@/server/catalogue";
 import { getDb } from "@/server/db";
 import { dateLimits } from "@/search-schema";
-import { Link } from "@/i18n/navigation";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getFormatter, getTranslations, setRequestLocale } from "next-intl/server";
@@ -24,6 +23,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">) {
   const t = await getTranslations({ locale, namespace: "Home" });
   const origin = publicOrigin();
   const url = (value: "ro" | "en") => new URL(getPathname({ locale: value, href: "/" }), origin).href;
+  const ogImage = new URL(`/api/v1/og?locale=${locale}`, origin).href;
   return {
     title: t("metadataTitle"),
     description: t("description"),
@@ -31,6 +31,12 @@ export async function generateMetadata({ params }: PageProps<"/[locale]">) {
       canonical: url(locale),
       languages: { ro: url("ro"), en: url("en"), "x-default": url("ro") },
     },
+    openGraph: {
+      title: t("metadataTitle"),
+      description: t("description"),
+      images: [{ url: ogImage, width: 1200, height: 630, alt: t("brand") }],
+    },
+    twitter: { card: "summary_large_image", title: t("metadataTitle"), description: t("description"), images: [ogImage] },
   };
 }
 
@@ -39,88 +45,58 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
   const t = await getTranslations("Home");
-  const [actor, format, { items }, { genres }, hours] = await Promise.all([
+  const [actor, format, { items }, { genres }] = await Promise.all([
     getActor(),
     getFormatter(),
     listFeaturedArtists(getDb(), locale),
     listGenresAndEventTypes(getDb(), locale),
-    longestInquiryHours(getDb()),
   ]);
   const limits = dateLimits();
-  const lead = items.find((a) => a.photoId);
   return (
     <div className="shell mx-auto flex min-h-svh flex-col">
       <SiteHeader signedIn={Boolean(actor)} />
-      <main className="pb-20">
+      <main className="pb-12">
         <section className="storefront">
           <div>
-            <p className="flex items-center gap-3 text-xs font-bold tracking-[.15em] uppercase">
-              <span className="status-dot ml-1 size-2 rounded-full bg-accent" />
-              {t("status")}
-            </p>
-            <h1 className="mt-6 font-bold">
+            <h1 className="font-bold">
               {t.rich("heading", {
                 line: (chunks) => <span className="block">{chunks}</span>,
                 accent: (chunks) => <span className="text-accent">{chunks}</span>,
               })}
             </h1>
-            <p className="description mt-5 max-w-[28em] text-pretty text-muted">{t("description")}</p>
+            <p className="description mt-4 max-w-[28em] text-pretty text-muted sm:mt-5">{t("description")}</p>
           </div>
-          {lead ? (
-            <Link
-              className="relative hidden lg:block"
-              href={{ pathname: "/artists/[slug]", params: { slug: lead.slug } }}
-            >
-              <ArtistAvatar
-                size={960}
-                photoId={lead.photoId}
-                alt={lead.altText}
-                displayName={lead.displayName}
-                className="aspect-[4/3] w-full rounded-xl object-cover"
-                monogramClassName="cover-art"
-              />
-              <span className="absolute bottom-5 left-5 rounded-full bg-paper px-4 py-2 font-bold">
-                {lead.displayName} →
-              </span>
-            </Link>
-          ) : (
-            <Record brand={t("brand")} />
-          )}
+          <Record brand={t("brand")} />
         </section>
         <ArtistSearch home genres={genres} limits={limits} />
         {askEnabled() && <ArtistAsk limits={limits} />}
         {items.length > 0 && (
-          <section className="mt-14 sm:mt-20">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="store-title">{t("featured")}</h2>
-              <Link className="text-link inline-flex min-h-11 items-center" href="/artists">
-                {t("all")} →
-              </Link>
-            </div>
-            <div className="roster mt-7">
-              {items.map((a) => (
-                <ArtistCard key={a.slug} artist={a} />
-              ))}
-            </div>
-          </section>
+          <FeaturedCarousel title={t("featured")} allLabel={t("all")}>
+            {items.map((a, index) => (
+              <ArtistCard key={a.slug} artist={a} eager={index === 0} />
+            ))}
+          </FeaturedCarousel>
         )}
-        <section className="mt-16 border-t border-rule pt-10">
-          <h2 className="store-title">{t("how")}</h2>
-          <ol className="mt-8 grid gap-6 sm:grid-cols-3">
-            {(["one", "two", "three"] as const).map((step, i) => (
-              <li className="flex items-start gap-4 text-lg font-medium" key={step}>
-                <span
-                  aria-hidden
-                  className="grid size-10 shrink-0 place-items-center rounded-full bg-accent font-bold text-[#161615]"
-                >
-                  {i + 1}
+        <section aria-labelledby="how-to-book" className="mt-10 border-t border-rule pt-7 sm:mt-12 sm:pt-8">
+          <h2 id="how-to-book" className="store-title">{t("how")}</h2>
+          <ol className="booking-steps mt-6 grid gap-6 md:mt-8 md:grid-cols-3 md:gap-8">
+            {(["request", "reply", "confirm"] as const).map((step, index) => (
+              <li key={step} className="grid grid-cols-[1.625rem_1fr] items-start gap-x-4 md:block">
+                <span aria-hidden="true" className="step-number text-xl font-bold tabular-nums tracking-tight text-accent">
+                  {String(index + 1).padStart(2, "0")}
                 </span>
-                {step === "two" && hours ? t("timed", { hours }) : t(step)}
+                <div>
+                  <h3 className="text-xl font-bold tracking-tight">{t(`steps.${step}.title`)}</h3>
+                  <p className="mt-1 text-[15px] leading-relaxed text-pretty text-muted md:mt-2 lg:text-base">
+                    {t(`steps.${step}.description`)}
+                  </p>
+                </div>
               </li>
             ))}
           </ol>
         </section>
       </main>
+      <ShortlistBar />
       <footer className="flex items-center justify-center border-t border-rule py-6 text-center text-sm font-medium text-muted sm:py-8">
         <span>{t("copyright", { year: format.dateTime(new Date(), { year: "numeric" }) })}</span>
       </footer>
