@@ -1,6 +1,6 @@
 # BookingArtisti.com — Rebuild Plan
 
-Living document v1.4, 30 Dec 2026 (Europe/Bucharest). Source: plan page v0.4.
+Living document v1.9, 30 Dec 2026 (Europe/Bucharest). Source: plan page v0.4.
 
 A from-scratch Next.js rebuild centred on one booking engine: date and hour-interval availability with per-artist day cutoffs, a WhatsApp inquiry that holds the chosen intervals until the artist confirms, a 3-day avans hold, a waiting list, a lawyer-reviewed contract with configurable fields, artist profiles, light and dark mode, and EN/RO. Payments are designed to plug in later as their own phase.
 
@@ -106,9 +106,9 @@ Key columns only. All timestamps are `timestamptz`. Money is stored as integer m
 | users | id, email, name, role (admin \| artist), locale, theme_preference (system \| light \| dark, default system), status | Admin has god-level permissions. Artists are created by an admin. theme_preference stores the theme choice of logged-in users; visitors keep it in a cookie or localStorage. |
 | artists | id, user_id, slug, display_name, profile_revision, is_public, created_by, profile_image_id, base_city, whatsapp_phone | Slug is language-neutral. A revision check prevents stale edits from replacing newer saves. Public pages read only is_public artists. whatsapp_phone is where the prefilled inquiry goes; it may belong to the artist or to a manager (open decision). |
 | artist_translations | artist_id, locale, bio, tagline, seo_title, seo_description | Per-locale content. Unique on (artist_id, locale). |
-| artist_media | id, artist_id, kind (profile \| gallery \| video_link), storage_key or url, width, height, alt_text, sort, is_public | Profile picture and optional gallery. Images are re-encoded on upload; next/image serves sizes. |
+| artist_media | id, artist_id, kind (profile \| gallery \| video_link \| audio_preview \| video_preview), storage_key or url, mime_type, width, height, alt_text, sort, is_public | Profile picture, optional gallery, and optional 30-second audio/video sample. Images are re-encoded on upload; previews stream via HTTP Range. |
 | genres / artist_genres / genre_translations | id, key; artist_id, genre_id; genre_id, locale, label | Genre tags on the public profile, translated. |
-| artist_links | id, artist_id, kind (instagram \| youtube \| spotify \| website \| other), url, sort | Optional social and media links. |
+| artist_links | id, artist_id, kind (instagram \| tiktok \| facebook \| threads \| x \| youtube \| spotify \| apple_music \| soundcloud \| website \| other), label, url, sort | Social, streaming, website, and arbitrary custom platform links (`kind = 'other'` with `label`). |
 | event_types / event_type_translations | id, key; event_type_id, locale, label | Translated labels for the kinds of events a client can pick. |
 | global_settings | day_cutoff (default 04:00), timezone (Europe/Bucharest), inquiry_hours (proposal 24), hold_hours (default 72), waitlist_claim_hours, min_gig_minutes, buffer_before_min, buffer_after_min, travel_buffer_min, slot_step_minutes, inquiry_mode (exclusive \| multi), default_locale (ro) | Single row. The bottom of the precedence chain. The configurable starting values are 60 minutes minimum, a 30-minute step and zero buffers. |
 | artist_settings | artist_id, day_cutoff (nullable), inquiry_hours (nullable), hold_hours (nullable), min_gig_minutes (nullable), buffer_before_min, buffer_after_min, travel_buffer_min, lead_time_days, max_advance_days, waitlist_enabled, show_gig_city (default true), notify_email (default true), notify_whatsapp (default true), inquiry_mode (nullable), ics_token_hash | Null means inherit from global_settings. travel_buffer_min is added on top of the normal buffers when a second gig on the same day is in a different city (proposal). show_gig_city lets an artist hide the city on a partly booked day. notify_email and notify_whatsapp let each artist configure whether they receive inquiry/contract/avans email alerts and whether clients see the wa.me prompt after submitting. |
@@ -191,6 +191,8 @@ R3 adds one primary performer category, optional event suitability, bilingual ta
 
 Artists get a public profile, managed by the artist and the admin. It is part of the MVP.
 
+**Admin and artist sign-in:** Opening a valid login link in the requesting browser profile signs the user in automatically. A short-lived HttpOnly cookie binds each request to its link. A different browser, a missing match, an invitation or an account switch requires explicit confirmation. The email link remains single-use and expires after 15 minutes. A GET alone cannot consume it. Booking action links still require review and a button press.
+
 **M2 decision:** Admin invitations create private drafts. A display name is sufficient to save a draft. Flag missing Romanian and English bios and a missing profile picture, but do not block draft saves. A photo always needs alt text. Genres, city and links are optional. The gallery is not part of M2; the public site belongs to M4.
 
 | Field | Status | Notes |
@@ -199,8 +201,9 @@ Artists get a public profile, managed by the artist and the admin. It is part of
 | Display name and bio (RO + EN) | Minimal set | Bio in artist_translations, with the same fallback chain as the rest of the site. |
 | Genres | Proposal | Tags from a translated genre list, usable as a filter on the artist listing. |
 | Base city | Proposal | Useful next to the gig city shown on partly booked days. |
-| Links (Instagram, YouTube, Spotify, website) | Optional | Plain links. No embedded players in the MVP, to keep pages fast. |
-| Media gallery | Optional | Photos, or links to videos. Can ship after launch if time is short. |
+| Links (Instagram, TikTok, Facebook, Threads, X, YouTube, Spotify, Apple Music, SoundCloud, website, custom) | Optional | Plain links with platform icons and repeatable custom platforms (`kind = 'other'`). No embedded players on cards, keeping pages fast. |
+| 30s audio/video preview | Optional | First-party uploaded audio/video clip (up to 4 MB), streamed via HTTP Range (`/api/v1/previews/[id]`) with a 30-second cap and zero preload until clicked. |
+| Media gallery | Optional | The portrait opens a gallery with up to six photos and three YouTube links in an order chosen by the artist. Videos open on YouTube. |
 
 ## 5. Booking state machine
 
@@ -583,6 +586,11 @@ Status as of 26 Dec 2026 (Europe/Bucharest).
 
 ## 19. Changelog
 
+- **v1.9 · 30 Dec 2026** — Give the demo the same visual weight as other listening options. Pair platform icons with names and brand colors. Put the optional gallery on the portrait and let artists reorder photos and YouTube links together.
+- **v1.8 · 30 Dec 2026** — Keep the hero independent of featured artist rankings and reserve it for future paid placements. Use the record artwork by default. Display genres as metadata, group streaming and social destinations separately, and share a shortlist as an introduction and one link without enumerating names in the message or preview.
+- **v1.7 · 30 Dec 2026** — Added user-requested preseed test profile for **Georgiana Lobonț** (`slug: "georgiana-lobont"`, `featuredRank: 1`) in `scripts/seed.ts`: bilingual RO/EN profile, SEO metadata, official public social/streaming links (`youtube`, `instagram`, `tiktok`, `facebook`, `spotify`, `apple_music`, `website`), EXIF-stripped `.webp` profile and 3-photo gallery pipeline (Wikimedia Commons / `georgianalobont.ro` / `@GeorgianaLobont` YouTube thumbnails with offline SVG fallback), synthesized folk/hora demo audio, Friday–Sunday post-midnight schedule, and `GL-DEMO-PARTIAL` / `GL-DEMO-PENDING` calendar fixtures. Login email (`georgiana-lobont@example.invalid`) and placeholder phone (`+40700000010`) stay strictly fictional.
+- **v1.6 · 30 Dec 2026** — Added migration `0018_romanian_genres.sql` (`manele`, `party`, `lautareasca`, `etno`, `hip-hop`, `rnb`, `latino`, `house`, `blues`, `acoustic`, `retro`), fixed Tailwind v4 focus outline layering, replaced `Ascultă 30s` with honest `Ascultă demo` / `Listen demo`, added multi-platform Share + copy link + OpenGraph previews (`/api/v1/og`), added homepage `În prim-plan` horizontal carousel with tighter vertical spacing, added bottom padding when the shortlist bar is open, compacted mobile artist profile above the calendar, and seeded 6 published Romanian demo artists with social links and demo previews.
+- **v1.5 · 30 Dec 2026** — Added migration `0017_social_and_previews.sql` (`artist_links.label`, `artist_media.mime_type`), extended social platforms (`tiktok`, `facebook`, `threads`, `x`, `apple_music`, `soundcloud`) plus repeatable custom platforms (`kind = 'other'`), first-party 30-second audio/video previews (`/api/v1/previews/[id]` with HTTP Range support and zero preload), one-tap WhatsApp shortlist sharing (`/artisti?shortlist=...`), and an "Ask the agency" concierge fallback modal routed through `notification_outbox` with rate limiting and Turnstile.
 - **v1.4 · 30 Dec 2026** — Show conventional search and Ask together, separate artist name from style, choose country and county before locality, and restore the two-button theme control.
 - **v1.3 · 26 Dec 2026** — Approved R0–R10. Ask-first homepage, destination-based search, immediate client inquiries, OAuth admin access, signed-in review of every MCP change and private contact entry. No confirmed-event MCP cancellations. Provider spending, legal templates, photography rights, retention and payment policy remain business decisions.
 

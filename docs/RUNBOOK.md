@@ -1,5 +1,7 @@
 # BookingArtisti.com — Launch, Operations & Integration Testing Runbook
 
+For first deployment follow [the Vercel checklist](VERCEL.md).
+
 Operational guide for running BookingArtisti Phase 1 (MVP) across **Local**, **Staging (Preview)**, and **Production**, plus DNS cutover without disturbing email.
 
 ---
@@ -27,7 +29,7 @@ Never test integrations directly against live customer data. Use three isolated 
    npm run dev
    ```
 2. Open Mailpit at `http://127.0.0.1:8025` in one browser tab and `http://localhost:3000` in another.
-3. **Admin & Artist auth:** Visit `/login`, enter `admin@example.invalid` (or `demo-ecou@example.invalid`), open the magic link in Mailpit, press **Continue**.
+3. **Admin & Artist auth:** Visit `/login`, enter `admin@example.invalid` (or `demo-ecou@example.invalid`), then open the link from Mailpit in the requesting browser profile. Check that the dashboard opens automatically. Repeat in a separate browser profile with a fresh link and verify that it requires confirmation.
 4. **Booking happy path:** In an incognito window, open `/artisti/demo-ecou`, pick a free Saturday, submit an inquiry with any fake email (e.g. `client1@example.invalid`). Watch all three emails (artist confirm/decline link, admin alert, client confirmation) arrive in Mailpit.
 5. **Confirm -> Contract PDF -> Manual Avans:**
    - Open the artist's confirm link from Mailpit and press **Confirm booking**.
@@ -94,6 +96,7 @@ Never test integrations directly against live customer data. Use three isolated 
 - `BETTER_AUTH_SECRET` — `openssl rand -hex 32`.
 - `CONTRACT_ENCRYPTION_KEY` — `openssl rand -hex 32` (back up securely in a password manager; losing it makes encrypted ID fields unreadable).
 - `CRON_SECRET` — `openssl rand -hex 32`.
+- `MAIL_LINK_SECRET` — generate separately with `openssl rand -hex 32`.
 - `RESEND_API_KEY` and verified `EMAIL_FROM` (e.g., `rezervari@bookingartisti.com`).
 - `BLOB_READ_WRITE_TOKEN` — **Private** Vercel Blob store token.
 - `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
@@ -111,8 +114,8 @@ GRANT SELECT, INSERT ON TABLE audit_log TO app_runtime;
 1. **Before cutover:** Screenshot and back up all existing DNS records in Hostinger (`MX`, `TXT` for `SPF`, `DKIM`, `DMARC`). Lower TTL of the root `A` and `www` `CNAME` records to 300s 24 hours before switching.
 2. **Add domain in Vercel:** Add `bookingartisti.com` and `www.bookingartisti.com` in Vercel -> Project -> Domains.
 3. **Update ONLY web records in Hostinger:**
-   - Update `@` (`A` record) to Vercel's assigned IP (`76.76.21.21` or the exact value Vercel displays).
-   - Update `www` (`CNAME` record) to `cname.vercel-dns.com` (or Vercel's exact value).
+   - Update `@` (`A` record) to the exact IP Vercel displays.
+   - Update `www` (`CNAME` record) to the exact target Vercel displays.
    - **Leave ALL `MX`, `SPF`, `DKIM`, `DMARC` records completely untouched.**
 4. **Post-cutover smoke checks:**
    - `curl -i https://bookingartisti.com/api/v1/health` -> `200 {"ok":true,"db":"up"}`

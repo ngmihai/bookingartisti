@@ -51,9 +51,10 @@ preferences on the current user's database row.
 1. Open [Sign in](http://localhost:3000/en/login) and enter `admin@example.invalid`
    from the fictional seed. Read the message in [local Mailpit](http://127.0.0.1:8025).
    Use the same hostname and port as `BETTER_AUTH_URL` in your browser.
-2. Open the link and press Continue. The link expires in 15 minutes and can be
-   used once. The token travels in a URL fragment and is submitted only on
-   confirmation. Each account can request one link per minute.
+2. Open the link in the browser profile that requested it to go directly to the
+   dashboard. Other browsers, invitations and account switches require a click.
+   Links are single-use, expire in 15 minutes and can be requested once per minute.
+   The token travels in a URL fragment. A GET never redeems it.
 3. Invite a fictional address with a unique profile slug. For the artist flow,
    open the invitation from Mailpit in a separate browser profile. An admin can
    resend pending invitations; unknown addresses cannot register themselves.
